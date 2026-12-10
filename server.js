@@ -4,570 +4,449 @@ const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
 
-const root = path.join(__dirname, "public");
+const PORT = process.env.PORT || 3000;
+const ROOT = path.join(__dirname, "public");
 const rooms = new Map();
-const port = process.env.PORT || 3000;
 
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent((req.url || "/").split("?")[0]);
-  if (p === "/") p = "/index.html";
+const weapons = [
+  {name:"Punhos",damage:10,range:55,speed:0},
+  {name:"Martelo",damage:16,range:75,speed:0},
+  {name:"Cajado",damage:12,range:90,speed:0},
+  {name:"Luva gigante",damage:17,range:70,speed:0},
+  {name:"Espada de luz",damage:14,range:85,speed:0},
+  {name:"Espada clássica",damage:13,range:80,speed:0},
+  {name:"Espada de fogo",damage:15,range:85,speed:0},
+  {name:"Espada de gelo",damage:13,range:85,speed:0},
+  {name:"Espada elétrica",damage:14,range:85,speed:0},
+  {name:"Espada sombria",damage:14,range:85,speed:0},
+  {name:"Espada de cristal",damage:12,range:90,speed:0},
+  {name:"Katana roxa",damage:15,range:90,speed:0},
+  {name:"Espada lendária",damage:18,range:95,speed:0},
+  {name:"Pistola laser",damage:8,range:500,speed:9},
+  {name:"Rifle plasma",damage:10,range:600,speed:12},
+  {name:"Canhão de energia",damage:13,range:600,speed:8},
+  {name:"Espingarda de energia",damage:7,range:350,speed:10},
+  {name:"VOID DESTROYER",damage:35,range:650,speed:13},
+  {name:"SOUL REAPER",damage:32,range:650,speed:11}
+];
 
-  const file = path.join(root, p);
+const server = http.createServer((req,res)=>{
+  let file = decodeURIComponent((req.url || "/").split("?")[0]);
+  if(file === "/") file = "/index.html";
 
-  if (!file.startsWith(root)) {
-    res.statusCode = 403;
-    return res.end("Forbidden");
+  const full = path.normalize(path.join(ROOT,file));
+
+  if(!full.startsWith(ROOT)){
+    res.writeHead(403);
+    return res.end("Proibido");
   }
 
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.statusCode = 404;
-      return res.end("Not found");
+  fs.readFile(full,(err,data)=>{
+    if(err){
+      res.writeHead(404);
+      return res.end("Arquivo não encontrado");
     }
 
-    res.setHeader(
-      "Content-Type",
-      file.endsWith(".html")
-        ? "text/html; charset=utf-8"
-        : "text/plain"
-    );
+    const ext = path.extname(full);
+    const types = {
+      ".html":"text/html",
+      ".js":"text/javascript",
+      ".css":"text/css",
+      ".png":"image/png",
+      ".jpg":"image/jpeg"
+    };
 
+    res.writeHead(200,{"Content-Type":types[ext] || "application/octet-stream"});
     res.end(data);
   });
 });
 
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({server});
 
-const weapons = [
-  { damage: 10, ranged: false },
-  { damage: 16, ranged: false },
-  { damage: 12, ranged: false },
-  { damage: 17, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 13, ranged: false },
-  { damage: 15, ranged: false },
-  { damage: 13, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 12, ranged: false },
-  { damage: 15, ranged: false },
-  { damage: 18, ranged: false },
-  { damage: 8, ranged: true },
-  { damage: 10, ranged: true },
-  { damage: 13, ranged: true },
-  { damage: 7, ranged: true },
-  { damage: 35, ranged: true },
-  { damage: 32, ranged: false }
-];
-
-function send(client, data) {
-  if (client && client.readyState === WebSocket.OPEN) {
+function send(client,data){
+  if(client && client.readyState === WebSocket.OPEN){
     client.send(JSON.stringify(data));
   }
 }
 
-function broadcast(room, data) {
-  room.clients.forEach(client => send(client, data));
+function broadcast(room,data){
+  room.clients.forEach(client=>send(client,data));
 }
 
-function makeCode() {
+function makePlayer(x,weapon){
+  return {
+    x,
+    y:300,
+    vx:0,
+    vy:0,
+    hp:100,
+    dir:x<425?1:-1,
+    weapon,
+    grounded:true,
+    attackCooldown:0,
+    specialCooldown:0,
+    attackTimer:0,
+    animation:"idle",
+    hitFlash:0
+  };
+}
+
+function makeCode(){
   let code;
-
-  do {
-    code = Math.random().toString(36).slice(2, 7).toUpperCase();
-  } while (rooms.has(code));
-
+  do{
+    code=Math.random().toString(36).substring(2,7).toUpperCase();
+  }while(rooms.has(code));
   return code;
 }
 
-function createPlayer(slot, weapon) {
-  return {
-    x: slot === 0 ? 180 : 670,
-    y: 290,
-    vy: 0,
-    hp: 100,
-    dir: slot === 0 ? 1 : -1,
-    weapon,
-    grounded: true,
-    attacking: false,
-    animation: "idle",
-    attackTimer: 0,
-    attackCooldown: 0,
-    specialCooldown: 0,
-    invulnerable: 0,
-    hitFlash: 0
-  };
-}
+function createRoom(client,isAI=false){
+  const code=makeCode();
 
-function createRoom() {
-  return {
-    clients: [],
-    weapons: [null, null],
-    players: null,
-    inputs: [
-      { left: false, right: false, jump: false },
-      { left: false, right: false, jump: false }
+  const room={
+    code,
+    clients:[client],
+    players:[makePlayer(180,0),makePlayer(670,0)],
+    inputs:[
+      {left:false,right:false,jump:false},
+      {left:false,right:false,jump:false}
     ],
-    projectiles: [],
-    running: false,
-    isAI: false,
-    aiTick: 0,
-    lastUpdate: Date.now()
+    projectiles:[],
+    running:false,
+    isAI,
+    aiTick:0,
+    winner:null
   };
+
+  rooms.set(code,room);
+  client.room=code;
+  client.slot=0;
+
+  return room;
 }
 
-function leave(client) {
-  if (client.room == null) return;
+function getRoom(client){
+  return rooms.get(client.room);
+}
 
-  const roomId = client.room;
-  const room = rooms.get(roomId);
+function leave(client){
+  const room=getRoom(client);
+  if(!room)return;
 
-  if (room) {
-    room.clients = room.clients.filter(c => c !== client);
+  if(room.isAI){
+    rooms.delete(room.code);
+  }else{
+    room.clients=room.clients.filter(c=>c!==client);
+    broadcast(room,{type:"opponent-left"});
 
-    if (room.isAI || room.clients.length === 0) {
-      rooms.delete(roomId);
-    } else {
-      room.running = false;
-      room.clients.forEach(c => {
-        send(c, { type: "opponent-left" });
-      });
+    if(room.clients.length===0){
+      rooms.delete(room.code);
     }
   }
 
-  client.room = null;
-  client.slot = null;
+  client.room=null;
+  client.slot=null;
 }
 
-function publishState(room) {
-  if (!room.running) return;
+function startRoom(room){
+  room.running=true;
+  room.winner=null;
+  room.projectiles=[];
+  room.aiTick=0;
 
-  broadcast(room, {
-    type: "state",
-    players: room.players,
-    projectiles: room.projectiles
+  room.players=[
+    makePlayer(180,room.players[0].weapon),
+    makePlayer(670,room.players[1].weapon)
+  ];
+
+  room.inputs=[
+    {left:false,right:false,jump:false},
+    {left:false,right:false,jump:false}
+  ];
+
+  broadcast(room,{
+    type:"start",
+    weapons:room.players.map(p=>p.weapon),
+    ai:room.isAI
   });
 }
 
-function damagePlayer(room, attacker, damage) {
-  const target = room.players[1 - attacker];
+function fire(room,slot,isSpecial=false){
+  if(!room.running)return;
 
-  if (!target || target.hp <= 0 || target.invulnerable > 0) return;
+  const player=room.players[slot];
+  const opponent=room.players[1-slot];
+  if(!player||!opponent||player.hp<=0)return;
 
-  target.hp = Math.max(0, target.hp - damage);
-  target.invulnerable = 12;
-  target.hitFlash = 10;
-  target.animation = "hurt";
-}
+  const weapon=weapons[player.weapon] || weapons[0];
 
-function attack(room, slot) {
-  if (!room.running) return;
-
-  const player = room.players[slot];
-
-  if (!player || player.hp <= 0 || player.attackCooldown > 0) return;
-
-  const weapon = weapons[player.weapon] || weapons[0];
-
-  player.attackCooldown = 18;
-  player.attackTimer = 12;
-  player.attacking = true;
-  player.animation = "attack";
-
-  if (weapon.ranged) {
-    const count = player.weapon === 16 ? 5 : 1;
-
-    for (let i = 0; i < count; i++) {
-      room.projectiles.push({
-        x: player.x + player.dir * 25,
-        y: player.y - 40,
-        vx: player.dir * 8,
-        vy: player.weapon === 16 ? (i - 2) * 1.2 : 0,
-        owner: slot,
-        damage: weapon.damage,
-        life: 100
-      });
-    }
-
-    return;
+  if(isSpecial){
+    if(player.specialCooldown>0)return;
+    player.specialCooldown=1350;
+  }else{
+    if(player.attackCooldown>0)return;
+    player.attackCooldown=slot===1&&room.isAI?60:16;
   }
 
-  const enemy = room.players[1 - slot];
-  const distance = Math.abs(enemy.x - player.x);
-  const inFront = (enemy.x - player.x) * player.dir > 0;
+  player.attackTimer=12;
+  player.animation=isSpecial?"special":"attack";
 
-  if (distance < 78 && inFront) {
-    damagePlayer(room, slot, weapon.damage);
-  }
-}
+  const damage=isSpecial?Math.round(weapon.damage*1.6):weapon.damage;
 
-function special(room, slot) {
-  if (!room.running) return;
-
-  const player = room.players[slot];
-
-  if (!player || player.hp <= 0 || player.specialCooldown > 0) return;
-
-  player.specialCooldown = 1350;
-  player.animation = "special";
-
-  const weapon = weapons[player.weapon] || weapons[0];
-
-  if (weapon.ranged) {
-    for (let i = -2; i <= 2; i++) {
-      room.projectiles.push({
-        x: player.x + player.dir * 25,
-        y: player.y - 40,
-        vx: player.dir * 8,
-        vy: i * 1.4,
-        owner: slot,
-        damage: player.weapon === 17 ? 35 : 22,
-        life: 100
-      });
-    }
-  } else {
-    const enemy = room.players[1 - slot];
-    const distance = Math.abs(enemy.x - player.x);
-    const inFront = (enemy.x - player.x) * player.dir > 0;
-
-    if (distance < 155 && inFront) {
-      damagePlayer(room, slot, 22);
+  if(weapon.speed>0){
+    const speed=weapon.speed*(isSpecial?1.35:1);
+    room.projectiles.push({
+      x:player.x+player.dir*25,
+      y:player.y-45,
+      vx:player.dir*speed,
+      damage,
+      owner:slot,
+      life:90,
+      size:isSpecial?12:7
+    });
+  }else{
+    const distance=Math.abs(opponent.x-player.x);
+    if(distance<=weapon.range && opponent.hp>0){
+      opponent.hp=Math.max(0,opponent.hp-damage);
+      opponent.hitFlash=8;
     }
   }
 }
 
-// Inteligência artificial
-function updateAI(room) {
-  if (!room.isAI || !room.players) return;
+function updateAI(room){
+  const bot=room.players[1];
+  const human=room.players[0];
 
-  const bot = room.players[1];
-  const human = room.players[0];
-
-  if (!bot || !human || bot.hp <= 0 || human.hp <= 0) return;
-
-  const distance = human.x - bot.x;
-  const absoluteDistance = Math.abs(distance);
-
-  // O robô olha na direção do jogador.
-  bot.dir = distance >= 0 ? 1 : -1;
-
-  // Persegue o jogador.
-  room.inputs[1] = {
-    left: distance < -65,
-    right: distance > 65,
-    jump: bot.grounded && absoluteDistance < 180 &&
-      room.aiTick % 90 === 0
-  };
-
-  // Ataca quando está perto.
-  if (absoluteDistance < 85 && bot.attackCooldown <= 0) {
-    attack(room, 1);
-  }
-
-  // Usa habilidade especial ocasionalmente.
-  if (
-    absoluteDistance < 125 &&
-    bot.specialCooldown <= 0 &&
-    room.aiTick % 120 === 0
-  ) {
-    special(room, 1);
-  }
+  if(!bot||!human||human.hp<=0||bot.hp<=0)return;
 
   room.aiTick++;
-}
 
-function updateRoom(room) {
-  if (!room.running || !room.players) return;
+  const distance=human.x-bot.x;
+  const abs=Math.abs(distance);
 
-  const now = Date.now();
-  const delta = Math.min(2, (now - room.lastUpdate) / 16.67);
-  room.lastUpdate = now;
+  bot.dir=distance>=0?1:-1;
 
-  // Atualiza as decisões da IA antes da movimentação.
-  updateAI(room);
-
-  room.players.forEach((player, slot) => {
-    if (player.hp <= 0) {
-      player.animation = "defeat";
-      return;
-    }
-
-    const input = room.inputs[slot];
-    const moving = input.left || input.right;
-
-    if (input.left) {
-      player.x -= 3.5 * delta;
-      player.dir = -1;
-    }
-
-    if (input.right) {
-      player.x += 3.5 * delta;
-      player.dir = 1;
-    }
-
-    if (input.jump && player.grounded) {
-      player.vy = -10;
-      player.grounded = false;
-      player.animation = "jump";
-    }
-
-    player.vy += 0.5 * delta;
-    player.y += player.vy * delta;
-
-    if (player.y >= 290) {
-      player.y = 290;
-      player.vy = 0;
-      player.grounded = true;
-    }
-
-    player.x = Math.max(25, Math.min(825, player.x));
-
-    if (player.attackCooldown > 0) player.attackCooldown -= delta;
-    if (player.attackTimer > 0) player.attackTimer -= delta;
-    if (player.specialCooldown > 0) player.specialCooldown -= delta;
-    if (player.invulnerable > 0) player.invulnerable -= delta;
-    if (player.hitFlash > 0) player.hitFlash -= delta;
-
-    player.attacking = player.attackTimer > 0;
-
-    if (player.hp > 0 && player.animation !== "hurt" && !player.attacking) {
-      player.animation = !player.grounded
-        ? "jump"
-        : moving
-          ? "run"
-          : "idle";
-    }
-
-    if (player.animation === "hurt" && player.hitFlash <= 0) {
-      player.animation = "idle";
-    }
-  });
-
-  // Evita que os personagens fiquem um dentro do outro.
-  const a = room.players[0];
-  const b = room.players[1];
-
-  if (Math.abs(a.x - b.x) < 42) {
-    const direction = a.x < b.x ? -1 : 1;
-    const overlap = 42 - Math.abs(a.x - b.x);
-
-    a.x += direction * overlap / 2;
-    b.x -= direction * overlap / 2;
+  if(abs>95){
+    bot.vx=bot.dir*2.1;
+  }else{
+    bot.vx=0;
   }
 
-  // Atualiza os projéteis.
-  room.projectiles.forEach(projectile => {
-    projectile.x += projectile.vx * delta;
-    projectile.y += projectile.vy * delta;
-    projectile.life -= delta;
+  if(abs>180 && bot.grounded && room.aiTick%130===0){
+    bot.vy=-10;
+    bot.grounded=false;
+  }
 
-    const target = room.players[1 - projectile.owner];
+  if(abs<130 && bot.attackCooldown<=0){
+    fire(room,1,false);
+  }
 
-    if (
-      target &&
-      target.hp > 0 &&
-      Math.abs(projectile.x - target.x) < 25 &&
-      Math.abs(projectile.y - (target.y - 40)) < 35
-    ) {
-      damagePlayer(room, projectile.owner, projectile.damage);
-      projectile.life = 0;
-    }
-  });
-
-  room.projectiles = room.projectiles.filter(p =>
-    p.life > 0 && p.x > 0 && p.x < 850
-  );
-
-  publishState(room);
-
-  if (room.players.some(p => p.hp <= 0)) {
-    room.running = false;
-
-    const winner = room.players[0].hp > 0 ? 0 : 1;
-
-    broadcast(room, {
-      type: "game-over",
-      winner
-    });
+  if(abs<220 && bot.specialCooldown<=0 && room.aiTick%300===0){
+    fire(room,1,true);
   }
 }
 
-setInterval(() => {
-  rooms.forEach(updateRoom);
-}, 33);
+function updateRoom(room){
+  if(!room.running)return;
 
-wss.on("connection", client => {
-  client.room = null;
-  client.slot = null;
+  if(room.isAI)updateAI(room);
 
-  client.on("message", raw => {
-    let message;
+  for(let i=0;i<2;i++){
+    const p=room.players[i];
+    const input=room.inputs[i];
 
-    try {
-      message = JSON.parse(raw);
-    } catch {
+    if(!p)continue;
+
+    if(!room.isAI || i===0){
+      p.vx=0;
+      if(input.left)p.vx=-3.4;
+      if(input.right)p.vx=3.4;
+
+      if(input.jump && p.grounded){
+        p.vy=-11;
+        p.grounded=false;
+      }
+    }
+
+    p.x+=p.vx;
+    p.y+=p.vy;
+
+    p.vy+=0.55;
+
+    if(p.y>=300){
+      p.y=300;
+      p.vy=0;
+      p.grounded=true;
+    }
+
+    p.x=Math.max(25,Math.min(825,p.x));
+
+    if(p.vx!==0 && p.attackTimer<=0){
+      p.animation="run";
+      p.dir=p.vx>0?1:-1;
+    }else if(p.attackTimer<=0){
+      p.animation=p.grounded?"idle":"jump";
+    }
+
+    if(p.attackCooldown>0)p.attackCooldown--;
+    if(p.specialCooldown>0)p.specialCooldown--;
+    if(p.attackTimer>0)p.attackTimer--;
+    if(p.hitFlash>0)p.hitFlash--;
+  }
+
+  for(let i=room.projectiles.length-1;i>=0;i--){
+    const s=room.projectiles[i];
+    const target=room.players[1-s.owner];
+
+    s.x+=s.vx;
+    s.life--;
+
+    if(target && Math.abs(s.x-target.x)<23 && Math.abs(s.y-(target.y-45))<35){
+      target.hp=Math.max(0,target.hp-s.damage);
+      target.hitFlash=8;
+      room.projectiles.splice(i,1);
+      continue;
+    }
+
+    if(s.life<=0||s.x<0||s.x>850){
+      room.projectiles.splice(i,1);
+    }
+  }
+
+  if(room.players[0].hp<=0 || room.players[1].hp<=0){
+    room.running=false;
+
+    const winner=room.players[0].hp>0?0:1;
+    broadcast(room,{type:"game-over",winner});
+  }
+
+  broadcast(room,{
+    type:"state",
+    players:room.players,
+    projectiles:room.projectiles
+  });
+}
+
+wss.on("connection",client=>{
+  client.room=null;
+  client.slot=null;
+
+  client.on("message",raw=>{
+    let msg;
+    try{
+      msg=JSON.parse(raw.toString());
+    }catch(e){
       return;
     }
 
-    // Sair da sala.
-    if (message.type === "leave") {
-      send(client, { type: "left" });
-      leave(client);
+    if(msg.type==="create"){
+      if(client.room)leave(client);
+      const room=createRoom(client,false);
+      send(client,{type:"joined",code:room.code,slot:0});
       return;
     }
 
-    // Criar sala normal.
-    if (message.type === "create") {
-      leave(client);
-
-      const id = makeCode();
-      const room = createRoom();
-
-      room.clients.push(client);
-      rooms.set(id, room);
-
-      client.room = id;
-      client.slot = 0;
-
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 0
-      });
-
+    if(msg.type==="create-ai"){
+      if(client.room)leave(client);
+      const room=createRoom(client,true);
+      room.players[1].weapon=0;
+      send(client,{type:"joined",code:room.code,slot:0,ai:true});
       return;
     }
 
-    // Criar partida contra inteligência artificial.
-    if (message.type === "create-ai") {
-      leave(client);
+    if(msg.type==="join"){
+      const code=String(msg.code||"").toUpperCase();
+      const room=rooms.get(code);
 
-      const id = makeCode();
-      const room = createRoom();
-
-      room.isAI = true;
-      room.weapons[1] = 0;
-      room.clients.push(client);
-
-      rooms.set(id, room);
-
-      client.room = id;
-      client.slot = 0;
-
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 0,
-        ai: true
-      });
-
-      return;
-    }
-
-    // Entrar em sala de outro jogador.
-    if (message.type === "join") {
-      const id = String(message.code || "").toUpperCase();
-      const room = rooms.get(id);
-
-      if (!room) {
-        return send(client, {
-          type: "error",
-          message: "Sala não encontrada."
-        });
+      if(!room||room.isAI||room.clients.length>=2||room.running){
+        send(client,{type:"error",message:"Sala inválida ou cheia."});
+        return;
       }
 
-      if (room.clients.length >= 2 || room.running || room.isAI) {
-        return send(client, {
-          type: "error",
-          message: "Sala cheia."
-        });
-      }
-
-      leave(client);
+      if(client.room)leave(client);
 
       room.clients.push(client);
-      client.room = id;
-      client.slot = 1;
+      client.room=code;
+      client.slot=1;
 
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 1
-      });
-
-      send(room.clients[0], { type: "opponent-joined" });
+      send(client,{type:"joined",code,slot:1});
+      broadcast(room,{type:"opponent-joined"});
       return;
     }
 
-    const room = rooms.get(client.room);
+    if(msg.type==="leave"){
+      leave(client);
+      send(client,{type:"left"});
+      return;
+    }
 
-    if (!room || client.slot === null) return;
+    const room=getRoom(client);
+    if(!room)return;
 
-    // Começar partida.
-    if (message.type === "start") {
-      const weapon = Math.max(
-        0,
-        Math.min(18, Number(message.weapon) || 0)
-      );
+    const slot=client.slot;
 
-      room.weapons[client.slot] = weapon;
-
-      if (room.isAI || room.weapons.every(value => value !== null)) {
-        room.players = [
-          createPlayer(0, room.weapons[0]),
-          createPlayer(1, room.weapons[1])
-        ];
-
-        room.inputs = [
-          { left: false, right: false, jump: false },
-          { left: false, right: false, jump: false }
-        ];
-
-        room.projectiles = [];
-        room.aiTick = 0;
-        room.running = true;
-        room.lastUpdate = Date.now();
-
-        broadcast(room, {
-          type: "start",
-          weapons: room.weapons
-        });
-
-        publishState(room);
-      } else {
-        send(client, { type: "waiting" });
+    if(msg.type==="start"){
+      const weapon=Number(msg.weapon);
+      if(!Number.isInteger(weapon)||!weapons[weapon]){
+        send(client,{type:"error",message:"Arma inválida."});
+        return;
       }
 
+      room.players[slot].weapon=weapon;
+
+      if(room.isAI){
+        const aiWeapon=Number(msg.aiWeapon);
+        room.players[1].weapon=
+          Number.isInteger(aiWeapon)&&weapons[aiWeapon]?aiWeapon:0;
+        startRoom(room);
+      }else{
+        if(room.clients.length<2){
+          send(client,{type:"waiting"});
+          return;
+        }
+
+        if(room.players.every(p=>Number.isInteger(p.weapon))){
+          startRoom(room);
+        }else{
+          send(client,{type:"waiting"});
+        }
+      }
       return;
     }
 
-    // Receber controles do jogador.
-    if (message.type === "input" && room.running) {
-      const keys = message.keys || {};
+    if(msg.type==="input"){
+      if(!room.running)return;
+      const keys=msg.keys||{};
 
-      room.inputs[client.slot] = {
-        left: !!keys.left,
-        right: !!keys.right,
-        jump: !!keys.jump
+      room.inputs[slot]={
+        left:!!keys.left,
+        right:!!keys.right,
+        jump:!!keys.jump
       };
-
       return;
     }
 
-    if (message.type === "attack") {
-      attack(room, client.slot);
+    if(msg.type==="attack"){
+      fire(room,slot,false);
       return;
     }
 
-    if (message.type === "special") {
-      special(room, client.slot);
+    if(msg.type==="special"){
+      fire(room,slot,true);
+      return;
     }
   });
 
-  client.on("close", () => leave(client));
+  client.on("close",()=>{
+    if(client.room)leave(client);
+  });
 });
 
-server.listen(port, () => {
-  console.log("Stickman Fighters Online na porta " + port);
-});
+setInterval(()=>{
+  for(const room of rooms.values()){
+    updateRoom(room);
+  }
+},33);
 
+server.listen(PORT,"0.0.0.0",()=>{
+  console.log("Stickman Fighters rodando na porta "+PORT);
+});
