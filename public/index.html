@@ -1,572 +1,529 @@
 
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
-const WebSocket = require("ws");
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Stickman Fighters Online</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#101827;color:white;font-family:Arial}
+main{max-width:950px;margin:auto}
+.box{background:#1b293d;padding:14px;border-radius:12px;margin:10px 0}
+button,input,select{padding:11px;border-radius:8px;background:#263b55;color:white;border:1px solid #62748b}
+button{cursor:pointer;font-weight:bold}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row>*{flex:1;min-width:100px}
+.hidden{display:none!important}
+.muted{color:#b5c3d5;font-size:13px}
+.code{font-size:28px;letter-spacing:5px;color:#8fe7ff}
+canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10px}
+#hud{display:flex;gap:10px;margin:10px 0}
+.hpbox{flex:1}
+.hpwrap{height:17px;background:#39465a;border-radius:20px;overflow:hidden}
+.hpbar{height:100%}
+#touch{display:none;justify-content:space-between;gap:8px;margin-top:10px;touch-action:none}
+.touchgroup{display:flex;gap:6px}
+#touch button{min-width:48px;min-height:54px;font-size:20px;touch-action:none}
+#leave{background:#8e2937}
+#fullscreen{display:block;margin:10px auto;min-width:180px}
+#game:fullscreen{background:#101827;padding:12px;overflow:auto}
+@media(max-width:700px),(pointer:coarse){
+#touch{display:flex}
+body{padding:5px}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔️ Stickman Fighters</h1>
 
-const root = path.join(__dirname, "public");
-const rooms = new Map();
-const port = process.env.PORT || 3000;
+<section id="lobby" class="box">
+<p>Escolha seu modo de jogo:</p>
+<div class="row">
+<button id="create">CRIAR SALA ONLINE</button>
+<button id="createAI">🤖 JOGAR CONTRA IA</button>
+</div>
+<div class="row">
+<input id="codeInput" placeholder="Código da sala" maxlength="5">
+<button id="join">ENTRAR NA SALA</button>
+</div>
+<p id="msg" class="muted">Escolha um modo.</p>
+<div id="room" class="hidden">
+<p>Código da sala:</p>
+<div id="roomCode" class="code"></div>
+</div>
+</section>
 
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent((req.url || "/").split("?")[0]);
-  if (p === "/") p = "/index.html";
+<section id="setup" class="box hidden">
+<h2>🛒 Preparação</h2>
+<p>Moedas: <b id="coins">0</b> 💰</p>
 
-  const file = path.join(root, p);
+<h3>Armas disponíveis</h3>
+<div id="shop"></div>
 
-  if (!file.startsWith(root)) {
-    res.statusCode = 403;
-    return res.end("Forbidden");
-  }
+<p>Sua arma:</p>
+<select id="weapon"></select>
 
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.statusCode = 404;
-      return res.end("Not found");
-    }
+<div id="aiChoice" class="hidden">
+<p>🤖 Arma da IA:</p>
+<select id="aiWeapon"></select>
+</div>
 
-    res.setHeader(
-      "Content-Type",
-      file.endsWith(".html")
-        ? "text/html; charset=utf-8"
-        : "text/plain"
-    );
+<p>Códigos secretos:</p>
+<div class="row">
+<input id="secretCode" placeholder="Código secreto">
+<button id="redeem">DESBLOQUEAR</button>
+</div>
+<p id="shopMsg" class="muted"></p>
+<button id="ready">COMEÇAR PARTIDA</button>
+<p id="wait" class="muted"></p>
+</section>
 
-    res.end(data);
-  });
-});
+<section id="game" class="box hidden">
+<button id="leave">🚪 SAIR DA PARTIDA</button>
 
-const wss = new WebSocket.Server({ server });
+<div id="hud">
+<div class="hpbox">
+<b>J1 <span id="h0">100</span></b>
+<div class="hpwrap"><div id="hp0" class="hpbar" style="width:100%;background:#35aaff"></div></div>
+</div>
+<div class="hpbox" style="text-align:right">
+<b>J2 <span id="h1">100</span></b>
+<div class="hpwrap"><div id="hp1" class="hpbar" style="width:100%;background:#ff5964"></div></div>
+</div>
+</div>
 
-const weapons = [
-  { damage: 10, ranged: false },
-  { damage: 16, ranged: false },
-  { damage: 12, ranged: false },
-  { damage: 17, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 13, ranged: false },
-  { damage: 15, ranged: false },
-  { damage: 13, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 14, ranged: false },
-  { damage: 12, ranged: false },
-  { damage: 15, ranged: false },
-  { damage: 18, ranged: false },
-  { damage: 8, ranged: true },
-  { damage: 10, ranged: true },
-  { damage: 13, ranged: true },
-  { damage: 7, ranged: true },
-  { damage: 35, ranged: true },
-  { damage: 32, ranged: false }
+<p id="status">LUTA!</p>
+<canvas id="cv" width="850" height="370"></canvas>
+<button id="fullscreen">⛶ TELA CHEIA</button>
+
+<div id="touch">
+<div class="touchgroup">
+<button data-key="left">◀</button>
+<button data-key="right">▶</button>
+</div>
+<div class="touchgroup">
+<button data-key="jump">⬆</button>
+<button data-key="attack">⚔</button>
+<button data-key="special">★</button>
+</div>
+</div>
+
+<p class="muted">J1: A/D, W, F, E. J2: setas, K, Shift.</p>
+</section>
+</main>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+
+const weapons=[
+["Punhos",10],["Martelo",16],["Cajado",12],
+["Luva gigante",17],["Espada de luz",14],
+["Espada clássica",13],["Espada de fogo",15],
+["Espada de gelo",13],["Espada elétrica",14],
+["Espada sombria",14],["Espada de cristal",12],
+["Katana roxa",15],["Espada lendária",18],
+["Pistola laser",8],["Rifle plasma",10],
+["Canhão de energia",13],["Espingarda de energia",7],
+["VOID DESTROYER",35],["SOUL REAPER",32]
 ];
 
-function send(client, data) {
-  if (client && client.readyState === WebSocket.OPEN) {
-    client.send(JSON.stringify(data));
-  }
+const prices=[0,50,60,70,90,90,110,100,120,120,130,140,180,100,140,180,160];
+
+let coins=Number(localStorage.getItem("sf_coins")||0);
+let unlocked=JSON.parse(localStorage.getItem("sf_unlocked")||"[0]");
+unlocked=[...new Set([0,...unlocked])];
+
+let ws=null,slot=-1,roomMode="online";
+let live=false,players=[],projectiles=[];
+let keys={left:false,right:false,jump:false};
+let held=new Set(),previous={};
+let rewardGiven=false;
+
+function save(){
+localStorage.setItem("sf_coins",coins);
+localStorage.setItem("sf_unlocked",JSON.stringify(unlocked));
 }
 
-function broadcast(room, data) {
-  room.clients.forEach(client => send(client, data));
+function fillSelects(){
+$("coins").textContent=coins;
+$("shop").innerHTML="";
+$("weapon").innerHTML="";
+$("aiWeapon").innerHTML="";
+
+weapons.forEach((w,i)=>{
+if(!unlocked.includes(i)&&i<17){
+const b=document.createElement("button");
+b.textContent=w[0]+" - "+prices[i]+" moedas";
+b.disabled=coins<prices[i];
+b.style.margin="3px";
+b.onclick=()=>{
+coins-=prices[i];
+unlocked.push(i);
+save();
+fillSelects();
+};
+$("shop").append(b);
 }
 
-function makeCode() {
-  let code;
-
-  do {
-    code = Math.random().toString(36).slice(2, 7).toUpperCase();
-  } while (rooms.has(code));
-
-  return code;
+if(unlocked.includes(i)){
+for(const id of ["weapon","aiWeapon"]){
+const op=document.createElement("option");
+op.value=i;
+op.textContent=w[0];
+$(id).append(op);
 }
-
-function createPlayer(slot, weapon) {
-  return {
-    x: slot === 0 ? 180 : 670,
-    y: 290,
-    vy: 0,
-    hp: 100,
-    dir: slot === 0 ? 1 : -1,
-    weapon,
-    grounded: true,
-    attacking: false,
-    animation: "idle",
-    attackTimer: 0,
-    attackCooldown: 0,
-    specialCooldown: 0,
-    invulnerable: 0,
-    hitFlash: 0
-  };
 }
-
-function createRoom() {
-  return {
-    clients: [],
-    weapons: [null, null],
-    players: null,
-    inputs: [
-      { left: false, right: false, jump: false },
-      { left: false, right: false, jump: false }
-    ],
-    projectiles: [],
-    running: false,
-    isAI: false,
-    aiTick: 0,
-    lastUpdate: Date.now()
-  };
-}
-
-function leave(client) {
-  if (client.room == null) return;
-
-  const roomId = client.room;
-  const room = rooms.get(roomId);
-
-  if (room) {
-    room.clients = room.clients.filter(c => c !== client);
-
-    if (room.isAI || room.clients.length === 0) {
-      rooms.delete(roomId);
-    } else {
-      room.running = false;
-      room.clients.forEach(c => {
-        send(c, { type: "opponent-left" });
-      });
-    }
-  }
-
-  client.room = null;
-  client.slot = null;
-}
-
-function publishState(room) {
-  if (!room.running) return;
-
-  broadcast(room, {
-    type: "state",
-    players: room.players,
-    projectiles: room.projectiles
-  });
-}
-
-function damagePlayer(room, attacker, damage) {
-  const target = room.players[1 - attacker];
-
-  if (!target || target.hp <= 0 || target.invulnerable > 0) return;
-
-  target.hp = Math.max(0, target.hp - damage);
-  target.invulnerable = 12;
-  target.hitFlash = 10;
-  target.animation = "hurt";
-}
-
-function attack(room, slot) {
-  if (!room.running) return;
-
-  const player = room.players[slot];
-
-  if (!player || player.hp <= 0 || player.attackCooldown > 0) return;
-
-  const weapon = weapons[player.weapon] || weapons[0];
-
-  player.attackCooldown = 18;
-  player.attackTimer = 12;
-  player.attacking = true;
-  player.animation = "attack";
-
-  if (weapon.ranged) {
-    const count = player.weapon === 16 ? 5 : 1;
-
-    for (let i = 0; i < count; i++) {
-      room.projectiles.push({
-        x: player.x + player.dir * 25,
-        y: player.y - 40,
-        vx: player.dir * 8,
-        vy: player.weapon === 16 ? (i - 2) * 1.2 : 0,
-        owner: slot,
-        damage: weapon.damage,
-        life: 100
-      });
-    }
-
-    return;
-  }
-
-  const enemy = room.players[1 - slot];
-  const distance = Math.abs(enemy.x - player.x);
-  const inFront = (enemy.x - player.x) * player.dir > 0;
-
-  if (distance < 78 && inFront) {
-    damagePlayer(room, slot, weapon.damage);
-  }
-}
-
-function special(room, slot) {
-  if (!room.running) return;
-
-  const player = room.players[slot];
-
-  if (!player || player.hp <= 0 || player.specialCooldown > 0) return;
-
-  player.specialCooldown = 1350;
-  player.animation = "special";
-
-  const weapon = weapons[player.weapon] || weapons[0];
-
-  if (weapon.ranged) {
-    for (let i = -2; i <= 2; i++) {
-      room.projectiles.push({
-        x: player.x + player.dir * 25,
-        y: player.y - 40,
-        vx: player.dir * 8,
-        vy: i * 1.4,
-        owner: slot,
-        damage: player.weapon === 17 ? 35 : 22,
-        life: 100
-      });
-    }
-  } else {
-    const enemy = room.players[1 - slot];
-    const distance = Math.abs(enemy.x - player.x);
-    const inFront = (enemy.x - player.x) * player.dir > 0;
-
-    if (distance < 155 && inFront) {
-      damagePlayer(room, slot, 22);
-    }
-  }
-}
-
-// Inteligência artificial
-function updateAI(room) {
-  if (!room.isAI || !room.players) return;
-
-  const bot = room.players[1];
-  const human = room.players[0];
-
-  if (!bot || !human || bot.hp <= 0 || human.hp <= 0) return;
-
-  const distance = human.x - bot.x;
-  const absoluteDistance = Math.abs(distance);
-
-  // O robô olha na direção do jogador.
-  bot.dir = distance >= 0 ? 1 : -1;
-
-  // Persegue o jogador.
-  room.inputs[1] = {
-    left: distance < -65,
-    right: distance > 65,
-    jump: bot.grounded && absoluteDistance < 180 &&
-      room.aiTick % 90 === 0
-  };
-
-  // Ataca quando está perto.
-  if (absoluteDistance < 85 && bot.attackCooldown <= 0) {
-    attack(room, 1);
-  }
-
-  // Usa habilidade especial ocasionalmente.
-  if (
-    absoluteDistance < 125 &&
-    bot.specialCooldown <= 0 &&
-    room.aiTick % 120 === 0
-  ) {
-    special(room, 1);
-  }
-
-  room.aiTick++;
-}
-
-function updateRoom(room) {
-  if (!room.running || !room.players) return;
-
-  const now = Date.now();
-  const delta = Math.min(2, (now - room.lastUpdate) / 16.67);
-  room.lastUpdate = now;
-
-  // Atualiza as decisões da IA antes da movimentação.
-  updateAI(room);
-
-  room.players.forEach((player, slot) => {
-    if (player.hp <= 0) {
-      player.animation = "defeat";
-      return;
-    }
-
-    const input = room.inputs[slot];
-    const moving = input.left || input.right;
-
-    if (input.left) {
-      player.x -= 3.5 * delta;
-      player.dir = -1;
-    }
-
-    if (input.right) {
-      player.x += 3.5 * delta;
-      player.dir = 1;
-    }
-
-    if (input.jump && player.grounded) {
-      player.vy = -10;
-      player.grounded = false;
-      player.animation = "jump";
-    }
-
-    player.vy += 0.5 * delta;
-    player.y += player.vy * delta;
-
-    if (player.y >= 290) {
-      player.y = 290;
-      player.vy = 0;
-      player.grounded = true;
-    }
-
-    player.x = Math.max(25, Math.min(825, player.x));
-
-    if (player.attackCooldown > 0) player.attackCooldown -= delta;
-    if (player.attackTimer > 0) player.attackTimer -= delta;
-    if (player.specialCooldown > 0) player.specialCooldown -= delta;
-    if (player.invulnerable > 0) player.invulnerable -= delta;
-    if (player.hitFlash > 0) player.hitFlash -= delta;
-
-    player.attacking = player.attackTimer > 0;
-
-    if (player.hp > 0 && player.animation !== "hurt" && !player.attacking) {
-      player.animation = !player.grounded
-        ? "jump"
-        : moving
-          ? "run"
-          : "idle";
-    }
-
-    if (player.animation === "hurt" && player.hitFlash <= 0) {
-      player.animation = "idle";
-    }
-  });
-
-  // Evita que os personagens fiquem um dentro do outro.
-  const a = room.players[0];
-  const b = room.players[1];
-
-  if (Math.abs(a.x - b.x) < 42) {
-    const direction = a.x < b.x ? -1 : 1;
-    const overlap = 42 - Math.abs(a.x - b.x);
-
-    a.x += direction * overlap / 2;
-    b.x -= direction * overlap / 2;
-  }
-
-  // Atualiza os projéteis.
-  room.projectiles.forEach(projectile => {
-    projectile.x += projectile.vx * delta;
-    projectile.y += projectile.vy * delta;
-    projectile.life -= delta;
-
-    const target = room.players[1 - projectile.owner];
-
-    if (
-      target &&
-      target.hp > 0 &&
-      Math.abs(projectile.x - target.x) < 25 &&
-      Math.abs(projectile.y - (target.y - 40)) < 35
-    ) {
-      damagePlayer(room, projectile.owner, projectile.damage);
-      projectile.life = 0;
-    }
-  });
-
-  room.projectiles = room.projectiles.filter(p =>
-    p.life > 0 && p.x > 0 && p.x < 850
-  );
-
-  publishState(room);
-
-  if (room.players.some(p => p.hp <= 0)) {
-    room.running = false;
-
-    const winner = room.players[0].hp > 0 ? 0 : 1;
-
-    broadcast(room, {
-      type: "game-over",
-      winner
-    });
-  }
-}
-
-setInterval(() => {
-  rooms.forEach(updateRoom);
-}, 33);
-
-wss.on("connection", client => {
-  client.room = null;
-  client.slot = null;
-
-  client.on("message", raw => {
-    let message;
-
-    try {
-      message = JSON.parse(raw);
-    } catch {
-      return;
-    }
-
-    // Sair da sala.
-    if (message.type === "leave") {
-      send(client, { type: "left" });
-      leave(client);
-      return;
-    }
-
-    // Criar sala normal.
-    if (message.type === "create") {
-      leave(client);
-
-      const id = makeCode();
-      const room = createRoom();
-
-      room.clients.push(client);
-      rooms.set(id, room);
-
-      client.room = id;
-      client.slot = 0;
-
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 0
-      });
-
-      return;
-    }
-
-    // Criar partida contra inteligência artificial.
-    if (message.type === "create-ai") {
-      leave(client);
-
-      const id = makeCode();
-      const room = createRoom();
-
-      room.isAI = true;
-      room.weapons[1] = 0;
-      room.clients.push(client);
-
-      rooms.set(id, room);
-
-      client.room = id;
-      client.slot = 0;
-
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 0,
-        ai: true
-      });
-
-      return;
-    }
-
-    // Entrar em sala de outro jogador.
-    if (message.type === "join") {
-      const id = String(message.code || "").toUpperCase();
-      const room = rooms.get(id);
-
-      if (!room) {
-        return send(client, {
-          type: "error",
-          message: "Sala não encontrada."
-        });
-      }
-
-      if (room.clients.length >= 2 || room.running || room.isAI) {
-        return send(client, {
-          type: "error",
-          message: "Sala cheia."
-        });
-      }
-
-      leave(client);
-
-      room.clients.push(client);
-      client.room = id;
-      client.slot = 1;
-
-      send(client, {
-        type: "joined",
-        code: id,
-        slot: 1
-      });
-
-      send(room.clients[0], { type: "opponent-joined" });
-      return;
-    }
-
-    const room = rooms.get(client.room);
-
-    if (!room || client.slot === null) return;
-
-    // Começar partida.
-    if (message.type === "start") {
-      const weapon = Math.max(
-        0,
-        Math.min(18, Number(message.weapon) || 0)
-      );
-
-      room.weapons[client.slot] = weapon;
-
-      if (room.isAI || room.weapons.every(value => value !== null)) {
-        room.players = [
-          createPlayer(0, room.weapons[0]),
-          createPlayer(1, room.weapons[1])
-        ];
-
-        room.inputs = [
-          { left: false, right: false, jump: false },
-          { left: false, right: false, jump: false }
-        ];
-
-        room.projectiles = [];
-        room.aiTick = 0;
-        room.running = true;
-        room.lastUpdate = Date.now();
-
-        broadcast(room, {
-          type: "start",
-          weapons: room.weapons
-        });
-
-        publishState(room);
-      } else {
-        send(client, { type: "waiting" });
-      }
-
-      return;
-    }
-
-    // Receber controles do jogador.
-    if (message.type === "input" && room.running) {
-      const keys = message.keys || {};
-
-      room.inputs[client.slot] = {
-        left: !!keys.left,
-        right: !!keys.right,
-        jump: !!keys.jump
-      };
-
-      return;
-    }
-
-    if (message.type === "attack") {
-      attack(room, client.slot);
-      return;
-    }
-
-    if (message.type === "special") {
-      special(room, client.slot);
-    }
-  });
-
-  client.on("close", () => leave(client));
 });
 
-server.listen(port, () => {
-  console.log("Stickman Fighters Online na porta " + port);
+$("coins").textContent=coins;
+}
+
+fillSelects();
+
+$("redeem").onclick=()=>{
+const code=$("secretCode").value.trim().toUpperCase();
+const index=code==="VOID777"?17:code==="SOULR99"?18:-1;
+
+if(index<0){
+$("shopMsg").textContent="Código inválido!";
+return;
+}
+
+if(!unlocked.includes(index)){
+unlocked.push(index);
+save();
+fillSelects();
+}
+
+$("shopMsg").textContent=weapons[index][0]+" desbloqueada!";
+$("secretCode").value="";
+};
+
+function send(data){
+if(ws&&ws.readyState===WebSocket.OPEN){
+ws.send(JSON.stringify(data));
+}
+}
+
+function connect(){
+return new Promise((resolve,reject)=>{
+if(ws&&ws.readyState===WebSocket.OPEN)return resolve();
+
+ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host);
+
+ws.onopen=resolve;
+ws.onerror=()=>reject(Error("Não foi possível conectar ao servidor."));
+ws.onmessage=e=>{
+try{receive(JSON.parse(e.data));}
+catch(err){console.error(err);}
+};
+ws.onclose=()=>{
+live=false;
+$("msg").textContent="Conexão encerrada.";
+};
 });
+}
+
+async function action(type){
+try{
+await connect();
+send({type,code:$("codeInput").value.trim().toUpperCase()});
+}catch(e){
+$("msg").textContent=e.message;
+}
+}
+
+$("create").onclick=()=>{
+roomMode="online";
+action("create");
+};
+
+$("join").onclick=()=>{
+roomMode="online";
+action("join");
+};
+
+$("createAI").onclick=()=>{
+roomMode="ai";
+action("create-ai");
+};
+
+function receive(m){
+if(m.type==="error"){
+$("msg").textContent=m.message;
+return;
+}
+
+if(m.type==="joined"){
+slot=m.slot;
+$("roomCode").textContent=m.code;
+$("room").classList.remove("hidden");
+$("setup").classList.remove("hidden");
+$("aiChoice").classList.toggle("hidden",roomMode!=="ai");
+$("msg").textContent=roomMode==="ai"?"Escolha a arma da IA!":"Sala criada. Compartilhe o código!";
+return;
+}
+
+if(m.type==="opponent-joined"){
+$("msg").textContent="O outro jogador entrou!";
+return;
+}
+
+if(m.type==="waiting"){
+$("wait").textContent="Esperando o outro jogador escolher a arma...";
+return;
+}
+
+if(m.type==="start"){
+startGame();
+return;
+}
+
+if(m.type==="state"){
+players=m.players||[];
+projectiles=m.projectiles||[];
+updateHud();
+return;
+}
+
+if(m.type==="game-over"){
+live=false;
+$("status").textContent=m.winner===slot?"🏆 VOCÊ VENCEU! +50 moedas!":"Você perdeu!";
+
+if(m.winner===slot&&!rewardGiven){
+coins+=50;
+rewardGiven=true;
+save();
+fillSelects();
+}
+return;
+}
+
+if(m.type==="opponent-left"){
+live=false;
+$("status").textContent="O adversário saiu.";
+return;
+}
+}
+
+$("ready").onclick=()=>{
+$("wait").textContent="Enviando escolhas...";
+send({
+type:"start",
+weapon:Number($("weapon").value),
+aiWeapon:Number($("aiWeapon").value)
+});
+};
+
+function startGame(){
+players=[];
+projectiles=[];
+live=true;
+rewardGiven=false;
+keys={left:false,right:false,jump:false};
+held.clear();
+previous={};
+
+$("setup").classList.add("hidden");
+$("game").classList.remove("hidden");
+$("status").textContent=roomMode==="ai"?"🤖 LUTE CONTRA A IA!":"⚔️ LUTA!";
+requestAnimationFrame(draw);
+}
+
+function leaveGame(){
+send({type:"leave"});
+live=false;
+slot=-1;
+players=[];
+projectiles=[];
+held.clear();
+keys={left:false,right:false,jump:false};
+
+$("game").classList.add("hidden");
+$("setup").classList.add("hidden");
+$("lobby").classList.remove("hidden");
+$("room").classList.add("hidden");
+$("msg").textContent="Você saiu da partida.";
+$("wait").textContent="";
+}
+
+$("leave").onclick=leaveGame;
+
+function sendInput(){
+send({
+type:"input",
+keys:{
+left:keys.left||held.has("left"),
+right:keys.right||held.has("right"),
+jump:keys.jump||held.has("jump")
+}
+});
+}
+
+function attack(){if(live)send({type:"attack"});}
+function special(){if(live)send({type:"special"});}
+
+function keyAction(key,down){
+const map=slot===0
+?{left:"a",right:"d",jump:"w",attack:"f",special:"e"}
+:{left:"ArrowLeft",right:"ArrowRight",jump:"ArrowUp",attack:"k",special:"Shift"};
+
+for(const a in map){
+if(key===map[a]){
+if(a==="attack"&&down&&!previous[key])attack();
+else if(a==="special"&&down&&!previous[key])special();
+else if(["left","right","jump"].includes(a)){
+keys[a]=down;
+sendInput();
+}
+}
+}
+previous[key]=down;
+}
+
+window.addEventListener("keydown",e=>{
+const k=e.key.length===1?e.key.toLowerCase():e.key;
+if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();
+keyAction(k,true);
+});
+
+window.addEventListener("keyup",e=>{
+const k=e.key.length===1?e.key.toLowerCase():e.key;
+keyAction(k,false);
+});
+
+document.querySelectorAll("[data-key]").forEach(btn=>{
+const a=btn.dataset.key;
+
+function down(e){
+e.preventDefault();
+if(!live)return;
+if(a==="attack"){attack();return;}
+if(a==="special"){special();return;}
+held.add(a);
+sendInput();
+}
+
+function up(e){
+e.preventDefault();
+held.delete(a);
+sendInput();
+}
+
+btn.addEventListener("pointerdown",down);
+btn.addEventListener("pointerup",up);
+btn.addEventListener("pointercancel",up);
+btn.addEventListener("pointerleave",up);
+});
+
+function updateHud(){
+players.forEach((p,i)=>{
+if(!p)return;
+$("h"+i).textContent=Math.round(p.hp);
+$("hp"+i).style.width=Math.max(0,p.hp)+"%";
+});
+}
+
+function drawStickman(ctx,p,i,time){
+if(!p)return;
+
+const color=i===0?"#55b8ff":"#ff6b73";
+const dir=p.dir||1;
+const swing=p.animation==="run"?Math.sin(time/90)*12:0;
+
+ctx.save();
+ctx.translate(p.x,p.y);
+
+if(p.animation==="defeat")ctx.rotate(-dir*.7);
+
+ctx.strokeStyle=p.hitFlash>0?"white":color;
+ctx.fillStyle=p.hitFlash>0?"white":color;
+ctx.lineWidth=7;
+ctx.lineCap="round";
+
+ctx.beginPath();
+ctx.arc(0,-76,12,0,Math.PI*2);
+ctx.fill();
+
+ctx.beginPath();
+ctx.moveTo(0,-62);
+ctx.lineTo(0,-27);
+ctx.moveTo(0,-52);
+ctx.lineTo(-dir*18,-36);
+
+ctx.moveTo(0,-52);
+ctx.lineTo(p.animation==="attack"?dir*37:dir*18,-45);
+
+ctx.moveTo(0,-27);
+ctx.lineTo(-10+swing,-2);
+ctx.moveTo(0,-27);
+ctx.lineTo(10-swing,-2);
+ctx.stroke();
+
+if(p.weapon>0){
+ctx.strokeStyle=p.weapon===17?"#b76cff":p.weapon===18?"#e6e6ff":"#f5d66c";
+ctx.lineWidth=5;
+ctx.beginPath();
+ctx.moveTo(dir*20,-45);
+ctx.lineTo(dir*20,-72);
+ctx.stroke();
+}
+
+ctx.restore();
+}
+
+function draw(time){
+if(!live)return;
+
+const c=$("cv");
+const ctx=c.getContext("2d");
+
+ctx.clearRect(0,0,850,370);
+
+const bg=ctx.createLinearGradient(0,0,0,370);
+bg.addColorStop(0,"#18283d");
+bg.addColorStop(1,"#263c55");
+ctx.fillStyle=bg;
+ctx.fillRect(0,0,850,370);
+
+ctx.fillStyle="#536b83";
+ctx.fillRect(0,330,850,40);
+
+ctx.strokeStyle="#758da4";
+ctx.beginPath();
+ctx.moveTo(0,330);
+ctx.lineTo(850,330);
+ctx.stroke();
+
+players.forEach((p,i)=>drawStickman(ctx,p,i,time));
+
+projectiles.forEach(s=>{
+ctx.fillStyle=s.owner===0?"#ffe17a":"#ff8c8c";
+ctx.beginPath();
+ctx.arc(s.x,s.y,s.size||7,0,Math.PI*2);
+ctx.fill();
+});
+
+requestAnimationFrame(draw);
+}
+
+$("fullscreen").onclick=async()=>{
+try{
+if(!document.fullscreenElement)await $("game").requestFullscreen();
+else await document.exitFullscreen();
+}catch(e){
+$("status").textContent="Tela cheia indisponível.";
+}
+};
+
+document.addEventListener("fullscreenchange",()=>{
+$("fullscreen").textContent=document.fullscreenElement?"SAIR DA TELA CHEIA":"⛶ TELA CHEIA";
+});
+
+})();
+</script>
+</body>
+</html>
