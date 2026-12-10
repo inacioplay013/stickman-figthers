@@ -212,7 +212,61 @@ function fire(room,slot,isSpecial=false){
   }
 }
 
+
 function updateAI(room){
+  const bot=room.players[1];
+  const human=room.players[0];
+
+  if(!bot||!human||human.hp<=0||bot.hp<=0)return;
+
+  room.aiTick++;
+
+  const distance=human.x-bot.x;
+  const abs=Math.abs(distance);
+  const weapon=weapons[bot.weapon]||weapons[0];
+
+  bot.dir=distance>=0?1:-1;
+
+  // Distância ideal baseada no alcance da arma
+  let idealDistance=weapon.speed>0?260:35;
+
+  // Aproximação
+  if(abs>idealDistance+12){
+    bot.vx=bot.dir*2.5;
+  }
+  // Recuo quando estiver perto demais com arma de longo alcance
+  else if(weapon.speed>0 && abs<150){
+    bot.vx=-bot.dir*1.5;
+  }
+  else{
+    bot.vx=0;
+  }
+
+  // Pular ocasionalmente
+  if(abs>100 && bot.grounded && room.aiTick%150===0){
+    bot.vy=-10;
+    bot.grounded=false;
+  }
+
+  // Atacar quando estiver no alcance
+  if(weapon.speed>0){
+    if(abs<weapon.range && bot.attackCooldown<=0){
+      fire(room,1,false);
+    }
+  }else{
+    if(abs<=weapon.range-10 && bot.attackCooldown<=0){
+      fire(room,1,false);
+    }
+  }
+
+  // Especial
+  if(abs<weapon.range+50 &&
+     bot.specialCooldown<=0 &&
+     room.aiTick%300===0){
+    fire(room,1,true);
+  }
+}
+
   const bot=room.players[1];
   const human=room.players[0];
 
