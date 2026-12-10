@@ -371,6 +371,210 @@ $("hud").append(b);
 
 function drawStickman(ctx,p,i,time){
 if(!p)return;
+
+const color=p.team===0?"#55b8ff":"#ff6b73";
+const dir=p.dir<0?-1:1;
+const swing=p.animation==="run"?Math.sin(time/90)*12:0;
+
+ctx.save();
+ctx.translate(p.x,p.y);
+ctx.strokeStyle=p.hitFlash>0?"white":color;
+ctx.fillStyle=color;
+ctx.lineWidth=7;
+ctx.lineCap="round";
+ctx.lineJoin="round";
+
+// Corpo
+ctx.beginPath();
+ctx.arc(0,-76,12,0,Math.PI*2);
+ctx.fill();
+
+ctx.beginPath();
+ctx.moveTo(0,-62);
+ctx.lineTo(0,-27);
+ctx.moveTo(0,-52);
+ctx.lineTo(-dir*18,-36);
+ctx.moveTo(0,-52);
+ctx.lineTo(dir*(p.animation==="attack"?34:18),-45);
+ctx.moveTo(0,-27);
+ctx.lineTo(-10+swing,-2);
+ctx.moveTo(0,-27);
+ctx.lineTo(10-swing,-2);
+ctx.stroke();
+
+// Arma
+ctx.save();
+ctx.translate(dir*18,-45);
+ctx.scale(dir,1);
+
+const w=Number(p.weapon)||0;
+const colors=["#ddd","#aeb8c5","#8c6a42","#e0b0ff",
+"#71e8ff","#d5d5d5","#ff713b","#8edcff","#ffe45e",
+"#9b62db","#8df2e8","#c17bff","#ffd45d","#66eaff",
+"#6b9fff","#ffb34d","#d9e8f5","#b76cff","#e6e6ff",
+"#ff7a27","#cbd4df"];
+
+const metal=colors[w]||"#f5d66c";
+
+function line(x1,y1,x2,y2,width,color){
+ctx.beginPath();
+ctx.moveTo(x1,y1);
+ctx.lineTo(x2,y2);
+ctx.lineWidth=width;
+ctx.strokeStyle=color;
+ctx.stroke();
+}
+
+function blade(points,color){
+ctx.beginPath();
+ctx.moveTo(points[0][0],points[0][1]);
+for(let n=1;n<points.length;n++)ctx.lineTo(points[n][0],points[n][1]);
+ctx.closePath();
+ctx.fillStyle=color;
+ctx.fill();
+ctx.strokeStyle="#f4f7ff";
+ctx.lineWidth=1.5;
+ctx.stroke();
+}
+
+if(w===0){
+ctx.fillStyle="#d5dce5";
+ctx.beginPath();
+ctx.arc(12,-1,8,0,Math.PI*2);
+ctx.fill();
+
+}else if(w===1){
+line(10,-2,10,-58,7,"#8c6a42");
+ctx.fillStyle="#b8c3d1";
+ctx.fillRect(-1,-65,25,18);
+
+}else if(w===2){
+line(10,-2,10,-72,6,"#a87942");
+ctx.strokeStyle="#b9f5ff";
+ctx.lineWidth=4;
+ctx.beginPath();
+ctx.arc(10,-75,7,0,Math.PI*2);
+ctx.stroke();
+
+}else if(w===3){
+line(10,-3,10,-27,6,"#76513c");
+ctx.fillStyle="#d5a6ff";
+ctx.beginPath();
+ctx.roundRect(0,-48,27,25,8);
+ctx.fill();
+
+}else if(w>=13&&w<=16){
+
+// Armas de fogo: cada modelo tem formato próprio
+const body=w===15?38:w===14?33:w===16?31:23;
+
+ctx.fillStyle=w===15?"#d98b35":
+w===14?"#547dbd":
+w===16?"#b8c7d8":"#48cde8";
+
+ctx.fillRect(4,-18,body,-12);
+ctx.fillRect(8,-30,Math.max(10,body-10),-7);
+
+ctx.fillStyle="#34465d";
+ctx.fillRect(8,-6,9,14);
+
+ctx.fillStyle="#e8f4ff";
+ctx.fillRect(body+3,-16,5,4);
+
+if(w===16){
+ctx.fillStyle="#e6f0fa";
+ctx.fillRect(15,-35,24,5);
+}
+
+if(w===15){
+ctx.fillStyle="#ffcf65";
+ctx.beginPath();
+ctx.arc(body+9,-24,5,0,Math.PI*2);
+ctx.fill();
+}
+
+}else if(w===17||w===18){
+
+// Armas secretas
+line(8,-3,8,-55,8,w===17?"#8f50d4":"#cbd2ff");
+
+blade([[3,-54],[10,-86],[18,-58]],
+w===17?"#a94cff":"#e8eaff");
+
+ctx.shadowColor=w===17?"#a94cff":"#d9dcff";
+ctx.shadowBlur=12;
+line(8,-52,8,-82,3,"white");
+ctx.shadowBlur=0;
+
+}else if(w===19){
+
+// Lança-chamas
+ctx.fillStyle="#b65a25";
+ctx.fillRect(3,-25,34,13);
+
+ctx.fillStyle="#e2b45e";
+ctx.fillRect(8,-31,17,6);
+
+ctx.fillStyle="#333d4a";
+ctx.fillRect(10,-12,9,12);
+
+ctx.fillStyle="#ff7b24";
+ctx.beginPath();
+ctx.moveTo(37,-22);
+ctx.quadraticCurveTo(54,-35,49,-15);
+ctx.quadraticCurveTo(59,-4,39,-12);
+ctx.fill();
+
+}else if(w===20){
+
+// Foice gigante
+line(9,-3,9,-73,7,"#78604c");
+
+ctx.strokeStyle="#cbd5e1";
+ctx.lineWidth=8;
+ctx.beginPath();
+ctx.moveTo(9,-69);
+ctx.quadraticCurveTo(49,-91,43,-53);
+ctx.quadraticCurveTo(35,-35,17,-42);
+ctx.stroke();
+
+ctx.strokeStyle="#f7fbff";
+ctx.lineWidth=2;
+ctx.beginPath();
+ctx.moveTo(11,-68);
+ctx.quadraticCurveTo(44,-86,39,-57);
+ctx.stroke();
+
+}else{
+
+// Espadas
+line(10,-5,10,-21,5,"#8b633f");
+
+line(1,-22,20,-22,5,
+w===6?"#ff5c32":
+w===7?"#7edbff":
+w===8?"#ffe45c":
+w===9?"#9a5ad8":"#c9d2df");
+
+const shapes={
+4:[[7,-25],[13,-25],[17,-76],[10,-87],[4,-76]],
+5:[[7,-25],[13,-25],[15,-77],[10,-87],[5,-77]],
+6:[[7,-25],[13,-25],[16,-74],[10,-88],[4,-74]],
+7:[[7,-25],[13,-25],[16,-76],[10,-86],[4,-76]],
+8:[[7,-25],[13,-25],[16,-75],[10,-87],[4,-75]],
+9:[[7,-25],[13,-25],[16,-74],[10,-88],[4,-74]],
+10:[[7,-25],[13,-25],[17,-72],[10,-87],[3,-72]],
+11:[[7,-25],[13,-25],[15,-81],[10,-89],[5,-81]],
+12:[[6,-25],[14,-25],[20,-72],[10,-91],[1,-72]]
+};
+
+blade(shapes[w]||shapes[5],metal);
+}
+
+ctx.restore();
+ctx.restore();
+}{
+if(!p)return;
 const color=p.team===0?"#55b8ff":"#ff6b73";
 const dir=p.dir||1;
 const swing=p.animation==="run"?Math.sin(time/90)*12:0;
