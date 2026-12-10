@@ -1,3 +1,4 @@
+
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -109,26 +110,28 @@ function createRoom() {
     ],
     projectiles: [],
     running: false,
+    isAI: false,
+    aiTick: 0,
     lastUpdate: Date.now()
   };
 }
 
 function leave(client) {
-  if (!client.room) return;
+  if (client.room == null) return;
 
-  const room = rooms.get(client.room);
+  const roomId = client.room;
+  const room = rooms.get(roomId);
 
   if (room) {
     room.clients = room.clients.filter(c => c !== client);
 
-    room.clients.forEach(c => {
-      send(c, { type: "opponent-left" });
-    });
-
-    if (room.clients.length === 0) {
-      rooms.delete(client.room);
+    if (room.isAI || room.clients.length === 0) {
+      rooms.delete(roomId);
     } else {
       room.running = false;
+      room.clients.forEach(c => {
+        send(c, { type: "opponent-left" });
+      });
     }
   }
 
@@ -161,6 +164,7 @@ function attack(room, slot) {
   if (!room.running) return;
 
   const player = room.players[slot];
+
   if (!player || player.hp <= 0 || player.attackCooldown > 0) return;
 
   const weapon = weapons[player.weapon] || weapons[0];
@@ -201,9 +205,10 @@ function special(room, slot) {
   if (!room.running) return;
 
   const player = room.players[slot];
+
   if (!player || player.hp <= 0 || player.specialCooldown > 0) return;
 
-  player.specialCooldown = 900;
+  player.specialCooldown = 1350;
   player.animation = "special";
 
   const weapon = weapons[player.weapon] || weapons[0];
@@ -231,12 +236,55 @@ function special(room, slot) {
   }
 }
 
+// Inteligência artificial
+function updateAI(room) {
+  if (!room.isAI || !room.players) return;
+
+  const bot = room.players[1];
+  const human = room.players[0];
+
+  if (!bot || !human || bot.hp <= 0 || human.hp <= 0) return;
+
+  const distance = human.x - bot.x;
+  const absoluteDistance = Math.abs(distance);
+
+  // O robô olha na direção do jogador.
+  bot.dir = distance >= 0 ? 1 : -1;
+
+  // Persegue o jogador.
+  room.inputs[1] = {
+    left: distance < -65,
+    right: distance > 65,
+    jump: bot.grounded && absoluteDistance < 180 &&
+      room.aiTick % 90 === 0
+  };
+
+  // Ataca quando está perto.
+  if (absoluteDistance < 85 && bot.attackCooldown <= 0) {
+    attack(room, 1);
+  }
+
+  // Usa habilidade especial ocasionalmente.
+  if (
+    absoluteDistance < 125 &&
+    bot.specialCooldown <= 0 &&
+    room.aiTick % 120 === 0
+  ) {
+    special(room, 1);
+  }
+
+  room.aiTick++;
+}
+
 function updateRoom(room) {
   if (!room.running || !room.players) return;
 
   const now = Date.now();
   const delta = Math.min(2, (now - room.lastUpdate) / 16.67);
   room.lastUpdate = now;
+
+  // Atualiza as decisões da IA antes da movimentação.
+  updateAI(room);
 
   room.players.forEach((player, slot) => {
     if (player.hp <= 0) {
@@ -245,7 +293,6 @@ function updateRoom(room) {
     }
 
     const input = room.inputs[slot];
-
     const moving = input.left || input.right;
 
     if (input.left) {
@@ -308,7 +355,7 @@ function updateRoom(room) {
     b.x -= direction * overlap / 2;
   }
 
-  // Atualiza os projéteis no servidor.
+  // Atualiza os projéteis.
   room.projectiles.forEach(projectile => {
     projectile.x += projectile.vx * delta;
     projectile.y += projectile.vy * delta;
@@ -350,6 +397,9 @@ setInterval(() => {
 }, 33);
 
 wss.on("connection", client => {
+  client.room = null;
+  client.slot = null;
+
   client.on("message", raw => {
     let message;
 
@@ -359,6 +409,14 @@ wss.on("connection", client => {
       return;
     }
 
+    // Sair da sala.
+    if (message.type === "leave") {
+      send(client, { type: "left" });
+      leave(client);
+      return;
+    }
+
+    // Criar sala normal.
     if (message.type === "create") {
       leave(client);
 
@@ -380,6 +438,33 @@ wss.on("connection", client => {
       return;
     }
 
+    // Criar partida contra inteligência artificial.
+    if (message.type === "create-ai") {
+      leave(client);
+
+      const id = makeCode();
+      const room = createRoom();
+
+      room.isAI = true;
+      room.weapons[1] = 0;
+      room.clients.push(client);
+
+      rooms.set(id, room);
+
+      client.room = id;
+      client.slot = 0;
+
+      send(client, {
+        type: "joined",
+        code: id,
+        slot: 0,
+        ai: true
+      });
+
+      return;
+    }
+
+    // Entrar em sala de outro jogador.
     if (message.type === "join") {
       const id = String(message.code || "").toUpperCase();
       const room = rooms.get(id);
@@ -391,7 +476,7 @@ wss.on("connection", client => {
         });
       }
 
-      if (room.clients.length >= 2 || room.running) {
+      if (room.clients.length >= 2 || room.running || room.isAI) {
         return send(client, {
           type: "error",
           message: "Sala cheia."
@@ -418,6 +503,7 @@ wss.on("connection", client => {
 
     if (!room || client.slot === null) return;
 
+    // Começar partida.
     if (message.type === "start") {
       const weapon = Math.max(
         0,
@@ -426,7 +512,7 @@ wss.on("connection", client => {
 
       room.weapons[client.slot] = weapon;
 
-      if (room.weapons.every(value => value !== null)) {
+      if (room.isAI || room.weapons.every(value => value !== null)) {
         room.players = [
           createPlayer(0, room.weapons[0]),
           createPlayer(1, room.weapons[1])
@@ -438,6 +524,7 @@ wss.on("connection", client => {
         ];
 
         room.projectiles = [];
+        room.aiTick = 0;
         room.running = true;
         room.lastUpdate = Date.now();
 
@@ -454,6 +541,7 @@ wss.on("connection", client => {
       return;
     }
 
+    // Receber controles do jogador.
     if (message.type === "input" && room.running) {
       const keys = message.keys || {};
 
@@ -482,3 +570,4 @@ wss.on("connection", client => {
 server.listen(port, () => {
   console.log("Stickman Fighters Online na porta " + port);
 });
+
