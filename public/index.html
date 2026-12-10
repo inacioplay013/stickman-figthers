@@ -24,3 +24,4 @@ function loop(t){if(!live)return;let dt=last?Math.min(40,t-last):16;last=t;p.for
 function draw(){let c=$("cv"),x=c.getContext("2d");x.clearRect(0,0,850,370);x.fillStyle="#1b2d46";x.fillRect(0,0,850,370);x.fillStyle="#536b83";x.fillRect(0,330,850,40);p.forEach((a,i)=>{x.strokeStyle=i?"#ff6b73":"#55b8ff";x.lineWidth=7;x.lineCap="round";x.beginPath();x.arc(a.x,a.y-75,12,0,7);x.moveTo(a.x,a.y-62);x.lineTo(a.x,a.y-25);x.moveTo(a.x,a.y-50);x.lineTo(a.x-18,a.y-38);x.moveTo(a.x,a.y-50);x.lineTo(a.x+18,a.y-38);x.moveTo(a.x,a.y-25);x.lineTo(a.x-13,a.y);x.moveTo(a.x,a.y-25);x.lineTo(a.x+13,a.y);x.stroke()});x.fillStyle="#f7d56b";shots.forEach(s=>{x.beginPath();x.arc(s.x,s.y,6,0,7);x.fill()})}
 })();
 </script></section></main></html>
+<!-- TESTE-STICKMAN-123 -->
