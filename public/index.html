@@ -1,293 +1,70 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Stickman Fighters Online</title>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Stickman Fighters</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding:12px;background:#101827;color:white;font-family:Arial}
-main{max-width:950px;margin:auto}
-.box{background:#1b293d;padding:14px;border-radius:12px;margin:10px 0}
-button,input,select{padding:11px;border-radius:8px;background:#263b55;color:white;border:1px solid #62748b}
-button{cursor:pointer;font-weight:bold}
-button:disabled{opacity:.4}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.row>*{flex:1;min-width:100px}
-.hidden{display:none!important}
-.muted{color:#b5c3d5;font-size:13px}
-.code{font-size:28px;letter-spacing:5px;color:#8fe7ff}
-canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10px}
-#hud{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.hpwrap{height:14px;background:#39465a;border-radius:20px;overflow:hidden}
-.hpbar{height:100%}
-#touch{display:none;justify-content:space-between;gap:8px;margin-top:10px;touch-action:none}
-.touchgroup{display:flex;gap:6px}
-#touch button{min-width:48px;min-height:54px;font-size:20px;touch-action:none}
-#leave{background:#8e2937}
-#fullscreen{display:block;margin:10px auto;min-width:180px}
-#game:fullscreen{background:#101827;padding:12px;overflow:auto}
-#shop button{margin:3px;font-size:12px}
-@media(max-width:700px),(pointer:coarse){#touch{display:flex}body{padding:5px}}
-</style>
-</head>
-<body>
-<main>
+*{box-sizing:border-box}body{margin:0;padding:10px;background:#101827;color:#fff;font-family:Arial}main{max-width:950px;margin:auto}.box{background:#1b293d;padding:14px;border-radius:12px;margin:10px 0}button,input,select{padding:11px;border-radius:8px;background:#263b55;color:white;border:1px solid #62748b}button{font-weight:bold;cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{flex:1;min-width:100px}.hidden{display:none!important}.muted{color:#b5c3d5;font-size:13px}canvas{width:100%;background:#192a40;border-radius:10px;display:block}#touch{display:flex;justify-content:space-between;gap:8px;touch-action:none}#touch button{min-width:48px;min-height:52px;font-size:20px;touch-action:none}.hp{height:12px;background:#39465a;border-radius:20px;overflow:hidden}.hp>i{display:block;height:100%;background:#43d17b}#hud{display:flex;gap:12px;flex-wrap:wrap}#hud>*{flex:1;min-width:120px}#leave{background:#8e2937}#shop button{margin:3px;font-size:12px}.stat{display:flex;justify-content:space-between;gap:10px;margin:7px 0}.stat button{min-width:110px}.power{background:#573a86}#fullscreen{display:block;margin:8px auto}@media(min-width:700px){#touch{max-width:420px;margin:auto}}
+</style></head><body><main>
 <h1>⚔️ Stickman Fighters</h1>
-<section id="lobby" class="box">
-<h3>Escolha o modo</h3>
-<select id="mode">
-<option value="online">1x1 Online</option>
-<option value="ai">Contra IA</option>
-<option value="2v2">Duplas 2x2 Online</option>
-<option value="boss">Chefão cooperativo</option>
-<option value="tournament">Torneio</option>
-<option value="king">Rei da Arena</option>
-</select>
-<div id="teamOptions" class="hidden">
-<p>🤖 Bots aliados:</p>
-<select id="allyBots"><option value="0">Nenhum</option><option value="1">1 bot aliado</option></select>
-<p>🤖 Bots adversários:</p>
-<select id="enemyBots"><option value="0">Nenhum</option><option value="1">1 bot adversário</option><option value="2">2 bots adversários</option></select>
-</div>
-<p>Dificuldade dos bots:</p>
-<select id="difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select>
-<div class="row"><button id="create">CRIAR SALA</button></div>
-<div class="row"><input id="codeInput" placeholder="Código da sala" maxlength="5"><button id="join">ENTRAR NA SALA</button></div>
-<p id="msg" class="muted">Crie uma sala ou entre usando um código.</p>
-<div id="room" class="hidden"><p>Código da sala:</p><div id="roomCode" class="code"></div></div>
-</section>
-<section id="setup" class="box hidden">
-<h2>🛒 Preparação</h2>
-<p>Moedas: <b id="coins">0</b> 💰</p>
-<h3>Loja de armas</h3><div id="shop"></div>
-<p>Sua arma:</p><select id="weapon"></select>
-<div id="aiChoice" class="hidden"><p>🤖 Arma do bot:</p><select id="aiWeapon"></select></div>
-<p>Código secreto:</p>
-<div class="row"><input id="secretCode" placeholder="Código secreto"><button id="redeem">DESBLOQUEAR</button></div>
-<p id="shopMsg" class="muted"></p>
-<button id="ready">PRONTO / COMEÇAR</button><p id="wait" class="muted"></p>
-</section>
-<section id="game" class="box hidden">
-<button id="leave">🚪 SAIR DA PARTIDA</button>
-<div id="hud"></div><p id="status">LUTA!</p>
-<canvas id="cv" width="850" height="370"></canvas>
-<button id="fullscreen">⛶ TELA CHEIA</button>
-<div id="touch">
-<div class="touchgroup"><button data-key="left">◀</button><button data-key="right">▶</button></div>
-<div class="touchgroup"><button data-key="jump">⬆</button><button data-key="attack">⚔</button><button data-key="special">★</button></div>
-</div>
-<p class="muted">PC: A/D mover, W pular, F atacar, E especial.</p>
-</section>
+<section id="lobby" class="box"><h3>Escolha o modo</h3>
+<select id="mode"><option value="online">1x1 Online</option><option value="ai">Contra IA</option><option value="2v2">Duplas 2x2 Online</option><option value="boss">Chefão cooperativo</option><option value="tournament">Torneio</option><option value="king">Rei da Arena</option><option value="survival">🌆 Sobrevivência (novo)</option></select>
+<div id="teamOptions" class="hidden"><p>Bots aliados</p><select id="allyBots"><option value="0">Nenhum</option><option value="1">1 bot aliado</option></select><p>Bots adversários</p><select id="enemyBots"><option value="0">Nenhum</option><option value="1">1 bot adversário</option><option value="2">2 bots adversários</option></select></div>
+<p>Dificuldade dos bots:</p><select id="difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select>
+<div class="row"><button id="create">CRIAR SALA / JOGAR</button></div><div class="row"><input id="codeInput" placeholder="Código da sala" maxlength="5"><button id="join">ENTRAR NA SALA</button></div><p id="msg" class="muted">Escolha um modo.</p><div id="room" class="hidden">Código: <b id="roomCode"></b></div></section>
+<section id="setup" class="box hidden"><h2>🛒 Preparação</h2><p>Moedas: <b id="coins"></b> 💰</p><div id="shop"></div><p>Sua arma:</p><select id="weapon"></select><div id="aiChoice" class="hidden"><p>Arma do bot:</p><select id="aiWeapon"></select></div><p>Código secreto:</p><div class="row"><input id="secretCode" placeholder="Código"><button id="redeem">Desbloquear</button></div><p id="shopMsg"></p><button id="ready">PRONTO / COMEÇAR</button><p id="wait"></p></section>
+<section id="game" class="box hidden"><button id="leave">🚪 SAIR</button><div id="hud"></div><p id="status">LUTA!</p><canvas id="cv" width="850" height="370"></canvas><button id="fullscreen">⛶ TELA CHEIA</button>
+<div id="survivalPanel" class="hidden"><h3>🌆 Sobrevivência</h3><p>Onda: <b id="wave">1</b> · Inimigos restantes: <b id="remaining">0</b> · 💰 <b id="sCoins">0</b> · 💎 <b id="gems">0</b></p><p>Vida: <b id="sHp">100</b></p><div class="row"><button class="power" data-power="0">⚡ Raio</button><button class="power" data-power="1">🔥 Fogo</button><button class="power" data-power="2">🛡️ Escudo</button></div><div class="row"><button class="power" data-power="3">💚 Cura</button><button class="power" data-power="4">🌑 Onda sombria</button><button class="power" data-power="5">😈 Berserk</button></div><p id="powerMsg" class="muted"></p>
+<h3>🧬 Melhorias permanentes</h3><div id="upgrades"></div><h3>🔓 Comprar poderes</h3><div id="powerShop"></div></div>
+<div id="touch"><div><button data-key="left">◀</button><button data-key="right">▶</button></div><div><button data-key="jump">⬆</button><button data-key="attack">⚔</button><button data-key="special">★</button></div></div><p class="muted">PC: A/D mover, W pular, F atacar, E especial.</p></section>
 </main>
 <script>
-(()=>{
-"use strict";
-const $=id=>document.getElementById(id);
-const weapons=[
-["Punhos",10],["Martelo",16],["Cajado",12],["Luva gigante",17],
-["Espada de luz",14],["Espada clássica",13],["Espada de fogo",15],
-["Espada de gelo",13],["Espada elétrica",14],["Espada sombria",14],
-["Espada de cristal",12],["Katana roxa",15],["Espada lendária",18],
-["Pistola laser",8],["Rifle plasma",10],["Canhão de energia",13],
-["Espingarda de energia",7],["VOID DESTROYER",35],["SOUL REAPER",32],
-["Lança-chamas",5],["Foice gigante",25]
-];
-const prices=[0,50,60,70,90,90,110,100,120,120,130,140,180,100,140,180,160,0,0,220,250];
-let coins=Number(localStorage.getItem("sf_coins")||0);
-let unlocked;
-try{unlocked=JSON.parse(localStorage.getItem("sf_unlocked")||"[0]");}catch(e){unlocked=[0];}
-if(!Array.isArray(unlocked))unlocked=[0];
-unlocked=[...new Set([0,...unlocked.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<weapons.length)])];
-let ws=null,slot=0,mode="online",players=[],projectiles=[],boss=null;
-let live=false,held=new Set(),keys={left:false,right:false,jump:false},previous={},rewardGiven=false;
-function save(){localStorage.setItem("sf_coins",coins);localStorage.setItem("sf_unlocked",JSON.stringify(unlocked));}
-function fillSelects(){
-$("shop").innerHTML="";$("weapon").innerHTML="";$("aiWeapon").innerHTML="";
-weapons.forEach((w,i)=>{
-if(i<17&&!unlocked.includes(i)){
-const b=document.createElement("button");b.textContent=w[0]+" - "+prices[i]+" moedas";b.disabled=coins<prices[i];
-b.onclick=()=>{if(coins<prices[i])return;coins-=prices[i];unlocked.push(i);save();fillSelects();};$("shop").append(b);
-}
-if(unlocked.includes(i)){for(const id of ["weapon","aiWeapon"]){const op=document.createElement("option");op.value=i;op.textContent=w[0];$(id).append(op);}}
-});
-$("coins").textContent=coins;
-}
-fillSelects();
-$("redeem").onclick=()=>{
-const code=$("secretCode").value.trim().toUpperCase(),index=code==="VOID777"?17:code==="SOULR99"?18:-1;
-if(index<0){$("shopMsg").textContent="Código inválido!";return;}
-if(!unlocked.includes(index)){unlocked.push(index);save();fillSelects();}
-$("shopMsg").textContent=weapons[index][0]+" desbloqueada!";$("secretCode").value="";
-};
+(()=>{"use strict";
+const $=id=>document.getElementById(id), weapons=[["Punhos",10],["Martelo",16],["Cajado",12],["Luva gigante",17],["Espada de luz",14],["Espada clássica",13],["Espada de fogo",15],["Espada de gelo",13],["Espada elétrica",14],["Espada sombria",14],["Espada de cristal",12],["Katana roxa",15],["Espada lendária",18],["Pistola laser",8],["Rifle plasma",10],["Canhão de energia",13],["Espingarda de energia",7],["VOID DESTROYER",35],["SOUL REAPER",32],["Lança-chamas",5],["Foice gigante",25]],prices=[0,50,60,70,90,90,110,100,120,120,130,140,180,100,140,180,160,0,0,220,250];
+let coins=+(localStorage.sf_coins||0),unlocked=JSON.parse(localStorage.sf_unlocked||"[0]");if(!Array.isArray(unlocked))unlocked=[0];unlocked=[...new Set([0,...unlocked])];
+let ws=null,mode="online",slot=0,players=[],shots=[],boss=null,live=false,held=new Set(),keys={},survival=null,last=0,raf=0;
+const save=()=>{localStorage.sf_coins=coins;localStorage.sf_unlocked=JSON.stringify(unlocked)};
+function fill(){ $("shop").innerHTML="";$("weapon").innerHTML="";$("aiWeapon").innerHTML="";weapons.forEach((w,i)=>{if(i<17&&!unlocked.includes(i)){let b=document.createElement("button");b.textContent=w[0]+" · "+prices[i]+" moedas";b.disabled=coins<prices[i];b.onclick=()=>{coins-=prices[i];unlocked.push(i);save();fill()};$("shop").append(b)}if(unlocked.includes(i)){for(let id of ["weapon","aiWeapon"]){let o=document.createElement("option");o.value=i;o.textContent=w[0];$(id).append(o)}}});$("coins").textContent=coins}
+fill();
+$("redeem").onclick=()=>{let c=$("secretCode").value.trim().toUpperCase(),i=c==="VOID777"?17:c==="SOULR99"?18:-1;if(i<0){$("shopMsg").textContent="Código inválido";return}if(!unlocked.includes(i))unlocked.push(i);save();fill();$("shopMsg").textContent=weapons[i][0]+" desbloqueada!"};
 $("mode").onchange=()=>$("teamOptions").classList.toggle("hidden",$("mode").value!=="2v2");
-function send(data){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function connect(){
-return new Promise((resolve,reject)=>{
-if(ws&&ws.readyState===WebSocket.OPEN)return resolve();
-const protocol=location.protocol==="https:"?"wss://":"ws://";
-ws=new WebSocket(protocol+location.host);
-ws.onopen=()=>resolve();
-ws.onerror=()=>reject(Error("Não foi possível conectar ao servidor. Confira se o site terminou de carregar."));
-ws.onmessage=e=>{try{receive(JSON.parse(e.data));}catch(err){console.error("Mensagem inválida:",err);}};
-ws.onclose=()=>{live=false;$("msg").textContent="Conexão encerrada.";};
-});
-}
-$("create").onclick=async()=>{
-mode=$("mode").value;$("create").disabled=true;$("msg").textContent="Conectando ao servidor...";
-try{await connect();send({type:"create",mode,difficulty:$("difficulty").value,allyBots:Number($("allyBots").value),enemyBots:Number($("enemyBots").value)});}
-catch(e){$("msg").textContent=e.message;}
-finally{$("create").disabled=false;}
-};
-$("join").onclick=async()=>{
-mode="online";$("join").disabled=true;
-try{await connect();send({type:"join",code:$("codeInput").value.trim().toUpperCase()});}
-catch(e){$("msg").textContent=e.message;}
-finally{$("join").disabled=false;}
-};
-function receive(m){
-if(m.type==="error"){$("msg").textContent=m.message||"O servidor recusou a solicitação.";return;}
-if(m.type==="joined"){
-slot=m.slot;mode=m.mode||mode;$("roomCode").textContent=m.code;$("room").classList.remove("hidden");
-$("setup").classList.remove("hidden");$("aiChoice").classList.toggle("hidden",!["ai","tournament","king"].includes(mode));
-$("msg").textContent="Sala conectada! Escolha sua arma.";return;
-}
-if(m.type==="player-joined"){$("msg").textContent="Um jogador entrou na sala!";return;}
-if(m.type==="waiting"){$("wait").textContent="Esperando os outros jogadores...";return;}
-if(m.type==="waiting-count"){$("wait").textContent="Jogadores prontos: "+m.ready+" / "+m.total;return;}
-if(m.type==="start"){startGame();return;}
-if(m.type==="state"){players=m.players||[];projectiles=m.projectiles||[];boss=m.boss||null;updateHud();return;}
-if(m.type==="game-over"){
-live=false;const win=mode==="2v2"?m.winner===0:m.winner===slot;
-$("status").textContent=win?"🏆 VITÓRIA! +50 moedas!":"DERROTA!";
-if(win&&!rewardGiven){coins+=50;rewardGiven=true;save();fillSelects();}return;
-}
-if(m.type==="player-left")$("status").textContent="Um jogador saiu.";
-}
-$("ready").onclick=()=>{
-$("wait").textContent="Enviando suas escolhas...";
-send({type:"start",weapon:Number($("weapon").value),aiWeapon:Number($("aiWeapon").value)});
-};
-function startGame(){
-players=[];projectiles=[];boss=null;live=true;rewardGiven=false;held.clear();keys={left:false,right:false,jump:false};previous={};
-$("setup").classList.add("hidden");$("game").classList.remove("hidden");$("status").textContent="⚔️ A LUTA COMEÇOU!";
-requestAnimationFrame(draw);
-}
-function leaveGame(){
-send({type:"leave"});live=false;players=[];projectiles=[];boss=null;
-$("game").classList.add("hidden");$("setup").classList.add("hidden");$("lobby").classList.remove("hidden");
-$("room").classList.add("hidden");$("msg").textContent="Você saiu da partida.";$("wait").textContent="";
-}
-$("leave").onclick=leaveGame;
-function sendInput(){send({type:"input",keys:{left:keys.left||held.has("left"),right:keys.right||held.has("right"),jump:keys.jump||held.has("jump")}});}
-function attack(){if(live)send({type:"attack"});}
-function special(){if(live)send({type:"special"});}
-function keyAction(key,down){
-const map={a:"left",d:"right",w:"jump",f:"attack",e:"special"};
-if(!map[key])return;const a=map[key];
-if(a==="attack"&&down&&!previous[key])attack();
-else if(a==="special"&&down&&!previous[key])special();
-else if(["left","right","jump"].includes(a)){keys[a]=down;sendInput();}
-previous[key]=down;
-}
-window.addEventListener("keydown",e=>{
-const k=e.key.length===1?e.key.toLowerCase():e.key;
-if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();
-if(e.key==="ArrowLeft")keyAction("a",true);else if(e.key==="ArrowRight")keyAction("d",true);else if(e.key==="ArrowUp"||e.key===" ")keyAction("w",true);else keyAction(k,true);
-});
-window.addEventListener("keyup",e=>{
-const k=e.key.length===1?e.key.toLowerCase():e.key;
-if(e.key==="ArrowLeft")keyAction("a",false);else if(e.key==="ArrowRight")keyAction("d",false);else if(e.key==="ArrowUp"||e.key===" ")keyAction("w",false);else keyAction(k,false);
-});
-document.querySelectorAll("[data-key]").forEach(btn=>{
-const a=btn.dataset.key;
-function down(e){e.preventDefault();if(!live)return;if(a==="attack"){attack();return;}if(a==="special"){special();return;}held.add(a);sendInput();}
-function up(e){e.preventDefault();held.delete(a);sendInput();}
-btn.addEventListener("pointerdown",down);btn.addEventListener("pointerup",up);btn.addEventListener("pointercancel",up);btn.addEventListener("pointerleave",up);
-});
-function updateHud(){
-$("hud").innerHTML="";
-players.forEach((p,i)=>{
-if(!p)return;const box=document.createElement("div");
-const hp=Math.max(0,Math.min(100,Number(p.hp)||0));
-box.innerHTML="<b>"+(p.bot?"BOT ":"JOGADOR ")+(i+1)+" · "+Math.ceil(p.hp)+" HP</b><div class='hpwrap'><div class='hpbar' style='width:"+hp+"%;background:"+(p.team===0?"#35aaff":"#ff5964")+"'></div></div>";
-$("hud").append(box);
-});
-if(boss){const b=document.createElement("div");b.style.gridColumn="1 / -1";b.innerHTML="<b>👹 CHEFÃO · "+Math.ceil(boss.hp)+" HP</b><div class='hpwrap'><div class='hpbar' style='width:"+Math.max(0,boss.hp/boss.maxHp*100)+"%;background:#b65cff'></div></div>";$("hud").append(b);}
-}
-function drawStickman(ctx,p,i,time){
-if(!p)return;
-const color=p.team===0?"#55b8ff":"#ff6b73",dir=p.dir<0?-1:1;
-const swing=p.animation==="run"?Math.sin(time/90)*12:0;
-ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=p.hitFlash>0?"white":color;ctx.fillStyle=color;
-ctx.lineWidth=7;ctx.lineCap="round";ctx.lineJoin="round";
-ctx.beginPath();ctx.arc(0,-76,12,0,Math.PI*2);ctx.fill();
-ctx.beginPath();ctx.moveTo(0,-62);ctx.lineTo(0,-27);
-ctx.moveTo(0,-52);ctx.lineTo(-dir*18,-36);
-ctx.moveTo(0,-52);ctx.lineTo(dir*(p.animation==="attack"?34:18),-45);
-ctx.moveTo(0,-27);ctx.lineTo(-10+swing,-2);
-ctx.moveTo(0,-27);ctx.lineTo(10-swing,-2);ctx.stroke();
-ctx.save();ctx.translate(dir*18,-45);ctx.scale(dir,1);
-const w=Number(p.weapon)||0;
-const colors=["#ddd","#aeb8c5","#8c6a42","#e0b0ff","#71e8ff","#d5d5d5","#ff713b","#8edcff","#ffe45e","#9b62db","#8df2e8","#c17bff","#ffd45d","#66eaff","#6b9fff","#ffb34d","#d9e8f5","#b76cff","#e6e6ff","#ff7a27","#cbd4df"];
-const metal=colors[w]||"#f5d66c";
-function line(x1,y1,x2,y2,width,col){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.strokeStyle=col;ctx.stroke();}
-function blade(points,col){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let n=1;n<points.length;n++)ctx.lineTo(points[n][0],points[n][1]);ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.strokeStyle="#f4f7ff";ctx.lineWidth=1.5;ctx.stroke();}
-if(w===0){ctx.fillStyle="#d5a078";ctx.beginPath();ctx.roundRect(5,-9,17,13,5);ctx.fill();ctx.strokeStyle="#9b674d";ctx.lineWidth=2;ctx.stroke();}
-else if(w===1){line(10,-2,10,-58,7,"#8c6a42");ctx.fillStyle="#b8c3d1";ctx.fillRect(-1,-65,25,18);}
-else if(w===2){line(10,-2,10,-72,6,"#a87942");ctx.strokeStyle="#b9f5ff";ctx.lineWidth=4;ctx.beginPath();ctx.arc(10,-75,7,0,Math.PI*2);ctx.stroke();}
-else if(w===3){line(10,-3,10,-27,6,"#76513c");ctx.fillStyle="#d5a6ff";ctx.beginPath();ctx.roundRect(0,-48,27,25,8);ctx.fill();}
-else if(w>=13&&w<=16){
-const body=w===15?38:w===14?33:w===16?31:23;
-ctx.fillStyle=w===15?"#d98b35":w===14?"#547dbd":w===16?"#b8c7d8":"#48cde8";
-ctx.fillRect(4,-18,body,12);ctx.fillRect(8,-30,Math.max(10,body-10),7);
-ctx.fillStyle="#34465d";ctx.fillRect(8,-6,9,14);ctx.fillStyle="#e8f4ff";ctx.fillRect(body+3,-16,5,4);
-if(w===16){ctx.fillStyle="#e6f0fa";ctx.fillRect(15,-35,24,5);}
-if(w===15){ctx.fillStyle="#ffcf65";ctx.beginPath();ctx.arc(body+9,-24,5,0,Math.PI*2);ctx.fill();}
-}else if(w===17||w===18){
-line(8,-3,8,-55,8,w===17?"#8f50d4":"#cbd2ff");
-blade([[3,-54],[10,-86],[18,-58]],w===17?"#a94cff":"#e8eaff");
-ctx.shadowColor=w===17?"#a94cff":"#d9dcff";ctx.shadowBlur=12;line(8,-52,8,-82,3,"white");ctx.shadowBlur=0;
-}else if(w===19){
-ctx.fillStyle="#b65a25";ctx.fillRect(3,-25,34,13);ctx.fillStyle="#e2b45e";ctx.fillRect(8,-31,17,6);
-ctx.fillStyle="#333d4a";ctx.fillRect(10,-12,9,12);ctx.fillStyle="#ff7b24";
-ctx.beginPath();ctx.moveTo(37,-22);ctx.quadraticCurveTo(54,-35,49,-15);ctx.quadraticCurveTo(59,-4,39,-12);ctx.fill();
-}else if(w===20){
-line(9,-3,9,-73,7,"#78604c");ctx.strokeStyle="#cbd5e1";ctx.lineWidth=8;ctx.beginPath();
-ctx.moveTo(9,-69);ctx.quadraticCurveTo(49,-91,43,-53);ctx.quadraticCurveTo(35,-35,17,-42);ctx.stroke();
-ctx.strokeStyle="#f7fbff";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(11,-68);ctx.quadraticCurveTo(44,-86,39,-57);ctx.stroke();
-}else{
-line(10,-5,10,-21,5,"#8b633f");
-line(1,-22,20,-22,5,w===6?"#ff5c32":w===7?"#7edbff":w===8?"#ffe45c":w===9?"#9a5ad8":"#c9d2df");
-const shapes={
-4:[[7,-25],[13,-25],[17,-76],[10,-87],[4,-76]],
-5:[[7,-25],[13,-25],[15,-77],[10,-87],[5,-77]],
-6:[[7,-25],[13,-25],[16,-74],[10,-88],[4,-74]],
-7:[[7,-25],[13,-25],[16,-76],[10,-86],[4,-76]],
-8:[[7,-25],[13,-25],[16,-75],[10,-87],[4,-75]],
-9:[[7,-25],[13,-25],[16,-74],[10,-88],[4,-74]],
-10:[[7,-25],[13,-25],[17,-72],[10,-87],[3,-72]],
-11:[[7,-25],[13,-25],[15,-81],[10,-89],[5,-81]],
-12:[[6,-25],[14,-25],[20,-72],[10,-91],[1,-72]]
-};
-blade(shapes[w]||shapes[5],metal);
-}
-ctx.restore();ctx.restore();
-}
-function draw(time){
-if(!live)return;const c=$("cv"),ctx=c.getContext("2d");
-ctx.clearRect(0,0,850,370);const bg=ctx.createLinearGradient(0,0,0,370);
-bg.addColorStop(0,"#18283d");bg.addColorStop(1,"#263c55");ctx.fillStyle=bg;ctx.fillRect(0,0,850,370);
-ctx.fillStyle="#536b83";ctx.fillRect(0,330,850,40);ctx.strokeStyle="#758da4";
-ctx.beginPath();ctx.moveTo(0,330);ctx.lineTo(850,330);ctx.stroke();
-players.forEach((p,i)=>drawStickman(ctx,p,i,time));
-if(boss&&boss.hp>0){ctx.fillStyle="#a34de0";ctx.beginPath();ctx.arc(boss.x,boss.y-65,42,0,Math.PI*2);ctx.fill();ctx.fillRect(boss.x-30,boss.y-25,60,25);}
-projectiles.forEach(s=>{ctx.fillStyle=s.fire?"#ff8b35":s.owner%2===0?"#ffe17a":"#ff8c8c";ctx.beginPath();ctx.arc(s.x,s.y,s.size||7,0,Math.PI*2);ctx.fill();});
-requestAnimationFrame(draw);
-}
-$("fullscreen").onclick=async()=>{try{if(!document.fullscreenElement)await $("game").requestFullscreen();else await document.exitFullscreen();}catch(e){$("status").textContent="Tela cheia indisponível.";}}
-document.addEventListener("fullscreenchange",()=>{$("fullscreen").textContent=document.fullscreenElement?"SAIR DA TELA CHEIA":"⛶ TELA CHEIA";});
+function showGame(){ $("lobby").classList.add("hidden");$("setup").classList.add("hidden");$("game").classList.remove("hidden")}
+async function connect(){if(ws&&ws.readyState===1)return;await new Promise((res,rej)=>{ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host);ws.onopen=res;ws.onerror=()=>rej(Error("Falha ao conectar ao servidor"));ws.onmessage=e=>{try{receive(JSON.parse(e.data))}catch(x){console.error(x)}};ws.onclose=()=>{if(mode!=="survival")$("msg").textContent="Conexão encerrada"}})}
+$("create").onclick=async()=>{mode=$("mode").value;if(mode==="survival"){startSurvival();return} $("create").disabled=true;try{await connect();ws.send(JSON.stringify({type:"create",mode,difficulty:$("difficulty").value,allyBots:+$("allyBots").value,enemyBots:+$("enemyBots").value}))}catch(e){$("msg").textContent=e.message}finally{$("create").disabled=false}};
+$("join").onclick=async()=>{mode="online";try{await connect();ws.send(JSON.stringify({type:"join",code:$("codeInput").value.trim().toUpperCase()}))}catch(e){$("msg").textContent=e.message}};
+function receive(m){if(m.type==="error"){$("msg").textContent=m.message;return}if(m.type==="joined"){slot=m.slot;mode=m.mode;$("roomCode").textContent=m.code;$("room").classList.remove("hidden");$("setup").classList.remove("hidden");$("aiChoice").classList.toggle("hidden",!["ai","tournament","king"].includes(mode));$("lobby").classList.remove("hidden");$("msg").textContent="Sala conectada";return}if(m.type==="start"){showGame();live=true;requestAnimationFrame(drawOnline)}if(m.type==="state"){players=m.players||[];shots=m.projectiles||[];boss=m.boss||null;hudOnline()}if(m.type==="waiting")$("wait").textContent="Esperando jogadores...";if(m.type==="game-over"){$("status").textContent=m.winner===slot?"🏆 Vitória!":"Derrota";if(m.winner===slot){coins+=50;save();fill()}}}
+$("ready").onclick=()=>ws&&ws.send(JSON.stringify({type:"start",weapon:+$("weapon").value,aiWeapon:+$("aiWeapon").value}));
+function hudOnline(){$("hud").innerHTML="";players.forEach((p,i)=>{if(!p)return;let d=document.createElement("div");d.innerHTML="<b>"+(p.bot?"BOT":"JOGADOR")+" "+(i+1)+" · "+Math.ceil(p.hp)+" HP</b><div class=hp><i style='width:"+Math.max(0,p.hp)+"%'></i></div>";$("hud").append(d)})}
+function drawStick(ctx,p){if(!p)return;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=p.team===0?"#55b8ff":"#ff6b73";ctx.lineWidth=7;ctx.lineCap="round";ctx.beginPath();ctx.arc(0,-76,12,0,7);ctx.moveTo(0,-62);ctx.lineTo(0,-27);ctx.moveTo(0,-52);ctx.lineTo(-18,-36);ctx.moveTo(0,-52);ctx.lineTo(18,-45);ctx.moveTo(0,-27);ctx.lineTo(-10,-2);ctx.moveTo(0,-27);ctx.lineTo(10,-2);ctx.stroke();ctx.restore()}
+function drawOnline(){if(!live)return;let c=$("cv").getContext("2d");c.clearRect(0,0,850,370);c.fillStyle="#263c55";c.fillRect(0,0,850,370);c.fillStyle="#536b83";c.fillRect(0,330,850,40);players.forEach(p=>drawStick(c,p));shots.forEach(s=>{c.fillStyle="#ffe17a";c.beginPath();c.arc(s.x,s.y,7,0,7);c.fill()});requestAnimationFrame(drawOnline)}
+// SURVIVAL: campanha local, cidade procedural contínua, ondas e chefes.
+const upgradeDefs=[["Vida máxima",100],["Dano",150],["Velocidade",80],["Defesa",200],["Chance crítica",250]],powerDefs=[["Raio elétrico",15],["Explosão de fogo",20],["Escudo de energia",15],["Regeneração",25],["Onda sombria",35],["Modo Berserk",50]];
+function loadSurvival(){let d;try{d=JSON.parse(localStorage.sf_survival||"{}")}catch(e){d={}}return Object.assign({gems:0,coins:0,levels:[0,0,0,0,0],prices:[100,150,80,200,250],powers:[],bestWave:0},d)}
+function saveSurvival(){localStorage.sf_survival=JSON.stringify(survival)}
+function startSurvival(){survival=loadSurvival();mode="survival";players=[];shots=[];live=true;let hp=100+survival.levels[0]*25;survival.run={x:130,y:300,hp,maxHp:hp,damage:12*(1+survival.levels[1]*.15),speed:3.2*(1+survival.levels[2]*.08),shield:0,berserk:0,invuln:0,attackCd:0,powerCd:0};survival.wave=1;survival.enemies=[];survival.spawned=0;survival.kills=0;survival.camera=0;survival.world=0;survival.lastSpawn=0;survival.bossWave=false;showGame();$("survivalPanel").classList.remove("hidden");$("hud").classList.add("hidden");$("status").textContent="Sobreviva às ondas!";$("powerMsg").textContent="Derrote inimigos para ganhar moedas e enfrente chefes para ganhar gemas.";renderProgress();nextWave();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(tickSurvival)}
+function nextWave(){let s=survival;s.enemies=[];s.spawned=0;s.kills=0;s.bossWave=s.wave%5===0;s.target=s.bossWave?1:Math.min(5+s.wave*2,35);$("status").textContent=s.bossWave?"👹 CHEFÃO!":"🌆 ONDA "+s.wave}
+function spawnEnemy(){let s=survival,b=s.bossWave;let hp=b?450+s.wave*60:35+s.wave*8; s.enemies.push({x:s.run.x+550+Math.random()*250,y:300,hp,maxHp:hp,boss:b,speed:b?1.05+Math.min(s.wave*.02,.8):1.1+Math.min(s.wave*.035,1.8),damage:b?14:5+Math.floor(s.wave/3),cd:0});s.spawned++}
+function renderProgress(){let s=survival;$("wave").textContent=s.wave;$("remaining").textContent=s.enemies.length+Math.max(0,s.target-s.spawned);$("sCoins").textContent=s.coins;$("gems").textContent=s.gems;$("sHp").textContent=Math.ceil(s.run.hp)+"/"+s.run.maxHp;renderUpgrades();renderPowers()}
+function renderUpgrades(){let s=survival;$("upgrades").innerHTML="";upgradeDefs.forEach((d,i)=>{let level=s.levels[i],price=s.prices[i],row=document.createElement("div");row.className="stat";let label=document.createElement("span");label.textContent=d[0]+": nível "+level+"/10 · "+price+" 💎";let b=document.createElement("button");b.textContent="MELHORAR";b.disabled=level>=10||s.gems<price;b.onclick=()=>{if(level>=10||s.gems<price)return;s.gems-=price;s.levels[i]++;s.prices[i]*=2;saveSurvival();if(i===0){s.run.maxHp+=25;s.run.hp+=25}if(i===1)s.run.damage=12*(1+s.levels[i]*.15);if(i===2)s.run.speed=3.2*(1+s.levels[i]*.08);renderProgress()};row.append(label,b);$("upgrades").append(row)})}
+function renderPowers(){let s=survival;$("powerShop").innerHTML="";powerDefs.forEach((d,i)=>{let row=document.createElement("div");row.className="stat";let label=document.createElement("span");label.textContent=d[0]+" · "+d[1]+" gemas"+(s.powers.includes(i)?" · DESBLOQUEADO":"");let b=document.createElement("button");b.textContent=s.powers.includes(i)?"COMPRADO":"COMPRAR";b.disabled=s.powers.includes(i)||s.gems<d[1];b.onclick=()=>{if(s.gems<d[1]||s.powers.includes(i))return;s.gems-=d[1];s.powers.push(i);saveSurvival();renderProgress()};row.append(label,b);$("powerShop").append(row)});document.querySelectorAll("[data-power]").forEach(b=>{let i=+b.dataset.power;b.disabled=!s.powers.includes(i)||s.run.powerCd>0})}
+document.querySelectorAll("[data-power]").forEach(b=>b.onclick=()=>usePower(+b.dataset.power));
+function usePower(i){let s=survival,r=s.run;if(!live||mode!=="survival"||!s.powers.includes(i)||r.powerCd>0)return;r.powerCd=420;let msg="Poder ativado: "+powerDefs[i][0];if(i===0){s.enemies.forEach(e=>e.hp-=95);msg+="! Dano em todos os inimigos."}if(i===1){s.enemies.forEach(e=>e.hp-=140);msg+="! Explosão em área."}if(i===2){r.shield=360;msg+="! Escudo temporário."}if(i===3){r.hp=Math.min(r.maxHp,r.hp+Math.round(r.maxHp*.45));msg+="! Vida recuperada."}if(i===4){s.enemies.forEach(e=>e.hp-=220);msg+="! Onda sombria."}if(i===5){r.berserk=360;msg+="! Dano e velocidade aumentados."}$("powerMsg").textContent=msg;saveSurvival();renderProgress()}
+function attackSurvival(){let s=survival,r=s.run;if(r.attackCd>0)return;r.attackCd=18;let target=s.enemies.filter(e=>Math.abs(e.x-r.x)<95).sort((a,b)=>Math.abs(a.x-r.x)-Math.abs(b.x))[0];if(target){let crit=Math.random()<(s.levels[4]*.03),damage=r.damage*(r.berserk?2:1)*(crit?2:1);target.hp-=damage;$("status").textContent=crit?"💥 CRÍTICO!":"⚔️ ACERTOU!"}}
+function tickSurvival(t){if(!live||mode!=="survival")return;let dt=Math.min(40,t-last);last=t;let s=survival,r=s.run,sec=dt/16.67;s.world+=r.speed*sec;if(keys.left)r.x-=r.speed*sec;if(keys.right)r.x+=r.speed*sec;r.x=Math.max(40,Math.min(810,r.x));if(r.attackCd>0)r.attackCd-=sec;if(r.powerCd>0)r.powerCd-=sec;if(r.shield>0)r.shield-=sec;if(r.berserk>0)r.berserk-=sec;if(r.invuln>0)r.invuln-=sec;
+if(s.spawned<s.target&&t-s.lastSpawn>=(s.bossWave?1:Math.max(400,1050-s.wave*25))){spawnEnemy();s.lastSpawn=t}
+for(let e of s.enemies){let dx=r.x-e.x;e.x+=Math.sign(dx)*e.speed*sec;if(Math.abs(dx)<42&&e.cd<=0){let defense=Math.min(.2,s.levels[3]*.08),damage=e.damage*(1-defense)*(r.shield>0?0:1);r.hp-=damage;e.cd=45;e.flash=12}}
+s.enemies=s.enemies.filter(e=>{if(e.hp<=0){if(e.boss){s.gems+=10;s.coins+=100;$("status").textContent="👑 CHEFÃO DERROTADO! +10 GEMAS"}else{s.coins+=30;$("status").textContent="+30 moedas"}s.kills++;return false}if(e.cd>0)e.cd-=sec;return true});
+if(s.spawned>=s.target&&s.enemies.length===0){s.wave++;s.bestWave=Math.max(s.bestWave,s.wave-1);saveSurvival();nextWave()}
+if(r.hp<=0){r.hp=0;live=false;cancelAnimationFrame(raf);$("status").textContent="💀 FIM DE JOGO · Você chegou à onda "+s.wave+" · Melhor: "+s.bestWave; s.coins+=Math.floor(s.kills*2);saveSurvival()}
+renderProgress();drawSurvival();raf=requestAnimationFrame(tickSurvival)}
+function drawSurvival(){let c=$("cv").getContext("2d"),s=survival,r=s.run;c.clearRect(0,0,850,370);let sky=c.createLinearGradient(0,0,0,370);sky.addColorStop(0,"#15263e");sky.addColorStop(1,"#39475a");c.fillStyle=sky;c.fillRect(0,0,850,370);let offset=(s.world*.35)%260;for(let x=-260-offset;x<900;x+=260){let h=95+(Math.sin((x+offset)*.03)+1)*55;c.fillStyle="#1c3048";c.fillRect(x,330-h,190,h);for(let wx=x+18;wx<x+175;wx+=35)for(let wy=350-h;wy<320;wy+=30){c.fillStyle="#f0bf64";c.globalAlpha=.35;c.fillRect(wx,wy,12,14);c.globalAlpha=1}}c.fillStyle="#536b83";c.fillRect(0,330,850,40);c.fillStyle="#7d8da0";c.fillRect(0,330,850,3);s.enemies.forEach(e=>{c.fillStyle=e.boss?"#a64de0":"#e45c65";c.beginPath();c.arc(e.x,e.y-62,e.boss?27:14,0,7);c.fill();c.lineWidth=e.boss?12:7;c.strokeStyle=e.boss?"#c47cff":"#ff8c91";c.beginPath();c.moveTo(e.x,e.y-45);c.lineTo(e.x,e.y-10);c.moveTo(e.x,e.y-30);c.lineTo(e.x-15,e.y-15);c.moveTo(e.x,e.y-30);c.lineTo(e.x+15,e.y-15);c.moveTo(e.x,e.y-10);c.lineTo(e.x-10,e.y);c.moveTo(e.x,e.y-10);c.lineTo(e.x+10,e.y);c.stroke();c.fillStyle="#202b3a";c.fillRect(e.x-22,e.y-105,44,5);c.fillStyle="#e84c5b";c.fillRect(e.x-22,e.y-105,44*Math.max(0,e.hp/e.maxHp),5)});drawStick(c,{x:r.x,y:r.y,team:0});c.fillStyle="#fff";c.font="14px Arial";c.fillText("❤️ "+Math.ceil(r.hp)+"/"+r.maxHp,15,24);c.fillText("🌆 Onda "+s.wave,15,45)}
+function sendKey(a,on){if(mode==="survival"){keys[a]=on;return}if(!live)return;if(["left","right","jump"].includes(a)){keys[a]=on;ws&&ws.send(JSON.stringify({type:"input",keys:{left:!!keys.left,right:!!keys.right,jump:!!keys.jump}}))}}
+function attack(){if(mode==="survival")attackSurvival();else if(live&&ws)ws.send(JSON.stringify({type:"attack"}))}
+function special(){if(mode==="survival")usePower(survival.powers[0]??-1);else if(live&&ws)ws.send(JSON.stringify({type:"special"}))}
+window.addEventListener("keydown",e=>{let k=e.key.toLowerCase();if(["arrowleft","arrowright"," "].includes(k))e.preventDefault();if(k==="a"||k==="arrowleft")sendKey("left",true);if(k==="d"||k==="arrowright")sendKey("right",true);if(k==="w"||k===" ")sendKey("jump",true);if(k==="f"&&!e.repeat)attack();if(k==="e"&&!e.repeat)special()});
+window.addEventListener("keyup",e=>{let k=e.key.toLowerCase();if(k==="a"||k==="arrowleft")sendKey("left",false);if(k==="d"||k==="arrowright")sendKey("right",false);if(k==="w"||k===" ")sendKey("jump",false)});
+document.querySelectorAll("[data-key]").forEach(b=>{let a=b.dataset.key;b.onpointerdown=e=>{e.preventDefault();if(a==="attack")attack();else if(a==="special")special();else sendKey(a,true)};b.onpointerup=b.onpointercancel=b.onpointerleave=e=>{e.preventDefault();if(["left","right","jump"].includes(a))sendKey(a,false)}});
+$("leave").onclick=()=>{live=false;cancelAnimationFrame(raf);if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:"leave"}));$("game").classList.add("hidden");$("survivalPanel").classList.add("hidden");$("hud").classList.remove("hidden");$("lobby").classList.remove("hidden");$("setup").classList.add("hidden")};
+$("fullscreen").onclick=()=>{if(!document.fullscreenElement)$("game").requestFullscreen?.();else document.exitFullscreen?.()};
 })();
-</script>
-</body>
-</html>
+</script></body></html>
