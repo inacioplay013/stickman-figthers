@@ -19,18 +19,17 @@ button:disabled{opacity:.4}
 .muted{color:#afbdd0;font-size:13px}
 .code{font-size:28px;letter-spacing:5px;color:#8fe7ff}
 canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10px}
-#hud{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#hud{display:flex;align-items:center;gap:10px;margin:10px 0}
 .hpbox{flex:1;min-width:0}
 .hpwrap{height:17px;background:#39465a;border-radius:20px;overflow:hidden}
 .hpbar{height:100%;transition:width .12s}
-#hp0{background:#35aaff}
-#hp1{background:#ff5964}
 #touch{display:none;justify-content:space-between;gap:8px;margin-top:10px;touch-action:none}
 .touchgroup{display:flex;gap:6px}
 #touch button{min-width:48px;min-height:54px;font-size:20px;touch-action:none;user-select:none}
+#coins{color:#ffdc70;font-weight:bold}
 #shopItems{display:flex;gap:7px;flex-wrap:wrap}
 #shopItems button{font-size:12px}
-#coins{color:#ffdc70;font-weight:bold}
+#leaveGame{background:#8e2937;border-color:#d65c68}
 #game:fullscreen{background:#101827;padding:12px;overflow:auto}
 @media(max-width:700px),(pointer:coarse){
  body{padding:5px}
@@ -44,13 +43,16 @@ canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10p
 <h1>⚔️ Stickman Fighters Online</h1>
 
 <section id="lobby" class="box">
-<p class="muted">Crie uma sala e convide um amigo.</p>
+<p class="muted">Crie uma sala, entre com um amigo ou enfrente a inteligência artificial.</p>
 <div class="row">
 <button id="create">CRIAR SALA</button>
-<input id="codeInput" placeholder="Código da sala" maxlength="5">
-<button id="join">ENTRAR</button>
+<button id="createAI">🤖 JOGAR CONTRA IA</button>
 </div>
-<p id="msg" class="muted">Conecte-se para começar.</p>
+<div class="row" style="margin-top:8px">
+<input id="codeInput" placeholder="Código da sala" maxlength="5">
+<button id="join">ENTRAR NA SALA</button>
+</div>
+<p id="msg" class="muted">Escolha um modo de jogo.</p>
 <div id="room" class="hidden">
 <p class="muted">Código da sala:</p>
 <div id="roomCode" class="code"></div>
@@ -75,6 +77,8 @@ canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10p
 </section>
 
 <section id="game" class="box hidden">
+<button id="leaveGame">🚪 SAIR DA PARTIDA</button>
+
 <div id="hud">
 <div class="hpbox">
 <b>J1 <span id="h0">100</span></b>
@@ -86,8 +90,10 @@ canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10p
 <div class="hpwrap"><div id="hp1" class="hpbar" style="width:100%"></div></div>
 </div>
 </div>
+
 <p id="status">LUTA!</p>
 <canvas id="cv" width="850" height="370"></canvas>
+
 <div id="touch">
 <div class="touchgroup">
 <button data-key="left">◀</button>
@@ -99,7 +105,8 @@ canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10p
 <button data-key="special">★</button>
 </div>
 </div>
-<p class="muted">PC: P1 A/D, W, F, E. P2 setas, K, Shift.</p>
+
+<p class="muted">PC: J1 A/D, W, F, E. J2 setas, K, Shift.</p>
 </section>
 </main>
 
@@ -142,6 +149,7 @@ option.value=i;
 option.textContent=w[0];
 $("weapon").append(option);
 }
+
 if(i>=17)return;
 
 let b=document.createElement("button");
@@ -169,10 +177,12 @@ if(index<0){
 $("shopMsg").textContent="Código inválido!";
 return;
 }
+
 if(!unlocked.includes(index)){
 unlocked.push(index);
 save();
 }
+
 $("shopMsg").textContent=weapons[index][0]+" desbloqueada!";
 $("secretCode").value="";
 renderShop();
@@ -185,12 +195,10 @@ let slot=-1;
 let players=[];
 let projectiles=[];
 let live=false;
-let roomCode="";
-let lastState=0;
 let localKeys={left:false,right:false,jump:false};
 let previousKeys={};
-let animationTime=0;
 let gameEnded=false;
+let roomMode="online";
 
 function send(data){
 if(ws&&ws.readyState===WebSocket.OPEN){
@@ -213,8 +221,8 @@ try{receive(JSON.parse(e.data))}
 catch(err){console.error(err)}
 };
 ws.onclose=()=>{
-$("msg").textContent="Conexão perdida.";
 live=false;
+$("msg").textContent="Conexão perdida.";
 };
 });
 }
@@ -228,10 +236,42 @@ $("msg").textContent=e.message;
 }
 }
 
-$("create").onclick=()=>act("create");
-$("join").onclick=()=>act("join");
+$("create").onclick=()=>{
+roomMode="online";
+act("create");
+};
+
+$("join").onclick=()=>{
+roomMode="online";
+act("join");
+};
+
+$("createAI").onclick=()=>{
+roomMode="ai";
+act("create-ai");
+};
+
+$("leaveGame").onclick=()=>{
+send({type:"leave"});
+live=false;
+slot=-1;
+players=[];
+projectiles=[];
+localKeys={left:false,right:false,jump:false};
+previousKeys={};
+
+$("game").classList.add("hidden");
+$("setup").classList.add("hidden");
+$("lobby").classList.remove("hidden");
+$("room").classList.add("hidden");
+
+$("msg").textContent="Você saiu da partida.";
+$("wait").textContent="";
+$("status").textContent="";
+};
 
 function receive(m){
+
 if(m.type==="error"){
 $("msg").textContent=m.message;
 return;
@@ -239,11 +279,14 @@ return;
 
 if(m.type==="joined"){
 slot=m.slot;
-roomCode=m.code;
-$("roomCode").textContent=roomCode;
+$("roomCode").textContent=m.code;
 $("room").classList.remove("hidden");
 $("setup").classList.remove("hidden");
-$("msg").textContent="Você é o jogador "+(slot+1);
+
+$("msg").textContent=roomMode==="ai"
+?"Modo contra IA preparado!"
+:"Você é o jogador "+(slot+1);
+
 return;
 }
 
@@ -264,14 +307,13 @@ return;
 }
 
 if(m.type==="start"){
-start(m.weapons);
+start();
 return;
 }
 
 if(m.type==="state"){
 players=m.players||[];
 projectiles=m.projectiles||[];
-lastState=performance.now();
 updateHud();
 return;
 }
@@ -279,8 +321,8 @@ return;
 if(m.type==="game-over"){
 live=false;
 gameEnded=true;
-$("status").textContent=
-m.winner===slot
+
+$("status").textContent=m.winner===slot
 ?"🏆 VOCÊ VENCEU! +50 moedas!"
 :"Você perdeu!";
 
@@ -290,6 +332,10 @@ save();
 renderShop();
 }
 return;
+}
+
+if(m.type==="left"){
+$("msg").textContent="Você saiu da sala.";
 }
 }
 
@@ -306,9 +352,10 @@ live=true;
 gameEnded=false;
 localKeys={left:false,right:false,jump:false};
 previousKeys={};
+
 $("setup").classList.add("hidden");
 $("game").classList.remove("hidden");
-$("status").textContent="LUTA!";
+$("status").textContent=roomMode==="ai"?"🤖 ENFRENTE A IA!":"LUTA!";
 requestAnimationFrame(drawLoop);
 }
 
@@ -324,13 +371,11 @@ jump:localKeys.jump
 }
 
 function attack(){
-if(!live)return;
-send({type:"attack"});
+if(live)send({type:"attack"});
 }
 
 function special(){
-if(!live)return;
-send({type:"special"});
+if(live)send({type:"special"});
 }
 
 function keyAction(key,down){
@@ -412,13 +457,15 @@ const hurt=anim==="hurt";
 const defeated=anim==="defeat";
 
 const color=i===0?"#55b8ff":"#ff6b73";
-const phase=time/90;
-const swing=moving?Math.sin(phase)*13:0;
-const jumpOffset=jumping?Math.sin(phase)*4:0;
+const swing=moving?Math.sin(time/90)*13:0;
+const jumpOffset=jumping?Math.sin(time/90)*4:0;
 
 ctx.save();
 ctx.translate(x,y+jumpOffset);
-ctx.scale(defeated?1:1,defeated?.35:1);
+
+if(defeated){
+ctx.rotate(-dir*.9);
+}
 
 ctx.strokeStyle=color;
 ctx.fillStyle=color;
@@ -427,27 +474,21 @@ ctx.lineCap="round";
 ctx.lineJoin="round";
 
 if(p.hitFlash>0&&Math.floor(time/70)%2===0){
-ctx.strokeStyle="#ffffff";
-ctx.fillStyle="#ffffff";
+ctx.strokeStyle="#fff";
+ctx.fillStyle="#fff";
 }
 
-const headY=-76;
-const bodyTop=-62;
-const bodyBottom=-27;
-
 ctx.beginPath();
-ctx.arc(0,headY,12,0,Math.PI*2);
+ctx.arc(0,-76,12,0,Math.PI*2);
 ctx.fill();
 
 ctx.beginPath();
-ctx.moveTo(0,bodyTop);
-ctx.lineTo(0,bodyBottom);
+ctx.moveTo(0,-62);
+ctx.lineTo(0,-27);
 
-// Braço de trás
 ctx.moveTo(0,-52);
 ctx.lineTo(-dir*17,-36);
 
-// Braço da frente
 ctx.moveTo(0,-52);
 if(attacking){
 ctx.lineTo(dir*35,-48);
@@ -457,14 +498,12 @@ ctx.lineTo(-dir*18,-64);
 ctx.lineTo(dir*18,-36);
 }
 
-// Pernas animadas
-ctx.moveTo(0,bodyBottom);
+ctx.moveTo(0,-27);
 ctx.lineTo(-10+swing,-2);
-ctx.moveTo(0,bodyBottom);
+ctx.moveTo(0,-27);
 ctx.lineTo(10-swing,-2);
 ctx.stroke();
 
-// Arma visual
 if(p.weapon>0){
 ctx.save();
 ctx.translate(dir*22,-45);
@@ -479,7 +518,6 @@ ctx.stroke();
 ctx.restore();
 }
 
-// Efeito de ataque
 if(attacking){
 ctx.globalAlpha=.45;
 ctx.strokeStyle=p.weapon===18?"#d6c8ff":"#ffe27a";
@@ -495,7 +533,6 @@ ctx.restore();
 function drawLoop(time){
 if(!live)return;
 
-animationTime=time;
 const canvas=$("cv");
 const ctx=canvas.getContext("2d");
 
@@ -507,7 +544,6 @@ bg.addColorStop(1,"#263c55");
 ctx.fillStyle=bg;
 ctx.fillRect(0,0,850,370);
 
-// Cenário
 ctx.fillStyle="#536b83";
 ctx.fillRect(0,330,850,40);
 
@@ -518,12 +554,10 @@ ctx.moveTo(0,330);
 ctx.lineTo(850,330);
 ctx.stroke();
 
-// Jogadores
 players.forEach((p,i)=>{
 drawStickman(ctx,p,i,time);
 });
 
-// Projéteis
 projectiles.forEach(s=>{
 ctx.fillStyle="#ffe17a";
 ctx.beginPath();
@@ -532,11 +566,11 @@ ctx.fill();
 });
 
 if(players.length===2){
-ctx.fillStyle="#ffffff";
+ctx.fillStyle="#fff";
 ctx.font="13px Arial";
 ctx.textAlign="center";
 ctx.fillText("JOGADOR 1",players[0].x,players[0].y+22);
-ctx.fillText("JOGADOR 2",players[1].x,players[1].y+22);
+ctx.fillText(roomMode==="ai"?"IA":"JOGADOR 2",players[1].x,players[1].y+22);
 }
 
 requestAnimationFrame(drawLoop);
