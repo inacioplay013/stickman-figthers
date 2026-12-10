@@ -1,8 +1,9 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Stickman Fighters Online</title>
 <style>
 *{box-sizing:border-box}
@@ -17,7 +18,7 @@ button:disabled{opacity:.4}
 .hidden{display:none!important}
 .muted{color:#afbdd0;font-size:13px}
 .code{font-size:28px;letter-spacing:5px;color:#8fe7ff}
-canvas{width:100%;display:block;background:#192a40;border-radius:10px}
+canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10px}
 #hud{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .hpbox{flex:1;min-width:0}
 .hpwrap{height:17px;background:#39465a;border-radius:20px;overflow:hidden}
@@ -26,7 +27,7 @@ canvas{width:100%;display:block;background:#192a40;border-radius:10px}
 #hp1{background:#ff5964}
 #touch{display:none;justify-content:space-between;gap:8px;margin-top:10px;touch-action:none}
 .touchgroup{display:flex;gap:6px}
-#touch button{min-width:48px;min-height:52px;font-size:20px;touch-action:none}
+#touch button{min-width:48px;min-height:54px;font-size:20px;touch-action:none;user-select:none}
 #shopItems{display:flex;gap:7px;flex-wrap:wrap}
 #shopItems button{font-size:12px}
 #coins{color:#ffdc70;font-weight:bold}
@@ -43,15 +44,15 @@ canvas{width:100%;display:block;background:#192a40;border-radius:10px}
 <h1>⚔️ Stickman Fighters Online</h1>
 
 <section id="lobby" class="box">
-<p class="muted">Crie uma sala privada e convide um amigo.</p>
+<p class="muted">Crie uma sala e convide um amigo.</p>
 <div class="row">
 <button id="create">CRIAR SALA</button>
 <input id="codeInput" placeholder="Código da sala" maxlength="5">
 <button id="join">ENTRAR</button>
 </div>
-<p id="msg" class="muted">Conecte-se ao servidor para começar.</p>
+<p id="msg" class="muted">Conecte-se para começar.</p>
 <div id="room" class="hidden">
-<p class="muted">Código para seu amigo:</p>
+<p class="muted">Código da sala:</p>
 <div id="roomCode" class="code"></div>
 </div>
 </section>
@@ -59,18 +60,16 @@ canvas{width:100%;display:block;background:#192a40;border-radius:10px}
 <section id="setup" class="box hidden">
 <h2>🛒 Loja de armas</h2>
 <p>Moedas: <b id="coins">0</b> 💰</p>
-<p class="muted">Cada vitória vale 50 moedas. Comece com os punhos!</p>
 <div id="shopItems"></div>
 <hr>
-<p>Sua arma:</p>
+<p>Arma escolhida:</p>
 <select id="weapon"></select>
 <p class="muted">Códigos secretos:</p>
 <div class="row">
-<input id="secretCode" placeholder="Digite um código">
+<input id="secretCode" placeholder="Digite o código">
 <button id="redeem">DESBLOQUEAR</button>
 </div>
 <p id="shopMsg" class="muted"></p>
-<p class="muted">Os dois jogadores precisam clicar em PRONTO.</p>
 <button id="ready">PRONTO</button>
 <p id="wait" class="muted"></p>
 </section>
@@ -81,7 +80,7 @@ canvas{width:100%;display:block;background:#192a40;border-radius:10px}
 <b>J1 <span id="h0">100</span></b>
 <div class="hpwrap"><div id="hp0" class="hpbar" style="width:100%"></div></div>
 </div>
-<button id="fullscreen">⛶ Tela cheia</button>
+<button id="fullscreen">⛶</button>
 <div class="hpbox" style="text-align:right">
 <b>J2 <span id="h1">100</span></b>
 <div class="hpwrap"><div id="hp1" class="hpbar" style="width:100%"></div></div>
@@ -100,9 +99,7 @@ canvas{width:100%;display:block;background:#192a40;border-radius:10px}
 <button data-key="special">★</button>
 </div>
 </div>
-<p class="muted">
-PC: P1 A/D, W, F, E. P2 setas, K, Shift.
-</p>
+<p class="muted">PC: P1 A/D, W, F, E. P2 setas, K, Shift.</p>
 </section>
 </main>
 
@@ -145,14 +142,12 @@ option.value=i;
 option.textContent=w[0];
 $("weapon").append(option);
 }
-
 if(i>=17)return;
 
 let b=document.createElement("button");
 b.textContent=unlocked.includes(i)
 ?"✓ "+w[0]
 :"🔒 "+w[0]+" - "+prices[i]+" moedas";
-
 b.disabled=unlocked.includes(i)||coins<prices[i];
 
 b.onclick=()=>{
@@ -162,7 +157,6 @@ unlocked.push(i);
 save();
 renderShop();
 };
-
 $("shopItems").append(b);
 });
 }
@@ -175,12 +169,10 @@ if(index<0){
 $("shopMsg").textContent="Código inválido!";
 return;
 }
-
 if(!unlocked.includes(index)){
 unlocked.push(index);
 save();
 }
-
 $("shopMsg").textContent=weapons[index][0]+" desbloqueada!";
 $("secretCode").value="";
 renderShop();
@@ -188,17 +180,27 @@ renderShop();
 
 renderShop();
 
-let ws=null,slot=-1,localKeys={},remoteKeys={};
-let players=[],shots=[],live=false,last=0;
-let paid=false;
+let ws=null;
+let slot=-1;
+let players=[];
+let projectiles=[];
+let live=false;
+let roomCode="";
+let lastState=0;
+let localKeys={left:false,right:false,jump:false};
+let previousKeys={};
+let animationTime=0;
+let gameEnded=false;
 
 function send(data){
-if(ws&&ws.readyState===1)ws.send(JSON.stringify(data));
+if(ws&&ws.readyState===WebSocket.OPEN){
+ws.send(JSON.stringify(data));
+}
 }
 
 function connect(){
 return new Promise((resolve,reject)=>{
-if(ws&&ws.readyState===1)return resolve();
+if(ws&&ws.readyState===WebSocket.OPEN)return resolve();
 
 ws=new WebSocket(
 (location.protocol==="https:"?"wss://":"ws://")+location.host
@@ -206,8 +208,14 @@ ws=new WebSocket(
 
 ws.onopen=resolve;
 ws.onerror=()=>reject(Error("Falha na conexão."));
-ws.onmessage=e=>receive(JSON.parse(e.data));
-ws.onclose=()=>{$("msg").textContent="Conexão perdida."};
+ws.onmessage=e=>{
+try{receive(JSON.parse(e.data))}
+catch(err){console.error(err)}
+};
+ws.onclose=()=>{
+$("msg").textContent="Conexão perdida.";
+live=false;
+};
 });
 }
 
@@ -231,7 +239,8 @@ return;
 
 if(m.type==="joined"){
 slot=m.slot;
-$("roomCode").textContent=m.code;
+roomCode=m.code;
+$("roomCode").textContent=roomCode;
 $("room").classList.remove("hidden");
 $("setup").classList.remove("hidden");
 $("msg").textContent="Você é o jogador "+(slot+1);
@@ -240,6 +249,12 @@ return;
 
 if(m.type==="opponent-joined"){
 $("msg").textContent="Seu amigo entrou!";
+return;
+}
+
+if(m.type==="opponent-left"){
+$("status").textContent="O outro jogador saiu da sala.";
+live=false;
 return;
 }
 
@@ -253,283 +268,280 @@ start(m.weapons);
 return;
 }
 
-if(m.type==="input"&&m.slot!==slot){
-remoteKeys=m.keys||{};
+if(m.type==="state"){
+players=m.players||[];
+projectiles=m.projectiles||[];
+lastState=performance.now();
+updateHud();
 return;
 }
 
-if(m.type==="attack"&&m.slot!==slot){
-attack(m.slot);
-}
+if(m.type==="game-over"){
+live=false;
+gameEnded=true;
+$("status").textContent=
+m.winner===slot
+?"🏆 VOCÊ VENCEU! +50 moedas!"
+:"Você perdeu!";
 
-if(m.type==="special"&&m.slot!==slot){
-special(m.slot);
+if(m.winner===slot){
+coins+=50;
+save();
+renderShop();
+}
+return;
 }
 }
 
 $("ready").onclick=()=>{
+if(slot<0)return;
+$("wait").textContent="Enviando escolha...";
 send({type:"start",weapon:Number($("weapon").value)});
 };
 
-function start(w){
-players=w.map((v,i)=>({
-x:i?620:220,
-y:310,
-vy:0,
-hp:100,
-dir:i?-1:1,
-weapon:v,
-attackUntil:0,
-attackId:0,
-hitId:-1,
-cooldown:0,
-anim:0
-}));
-
+function start(){
+players=[];
+projectiles=[];
+live=true;
+gameEnded=false;
+localKeys={left:false,right:false,jump:false};
+previousKeys={};
 $("setup").classList.add("hidden");
 $("game").classList.remove("hidden");
 $("status").textContent="LUTA!";
-live=true;
-paid=false;
-last=0;
-requestAnimationFrame(loop);
+requestAnimationFrame(drawLoop);
 }
 
-function attack(i){
-if(!live)return;
-let a=players[i];
-a.attackId++;
-a.hitId=-1;
-a.attackUntil=performance.now()+260;
-
-if(a.weapon>=13){
-let count=a.weapon===16?7:1;
-for(let j=0;j<count;j++){
-shots.push({
-x:a.x+a.dir*25,
-y:a.y-40,
-vx:a.dir*7,
-vy:a.weapon===16?(j-3)*1.2:0,
-owner:i,
-damage:weapons[a.weapon][1],
-life:100
+function sendInputs(){
+send({
+type:"input",
+keys:{
+left:localKeys.left,
+right:localKeys.right,
+jump:localKeys.jump
+}
 });
 }
-}
-}
 
-function special(i){
+function attack(){
 if(!live)return;
-let a=players[i];
-if(performance.now()<a.cooldown)return;
-a.cooldown=performance.now()+45000;
-
-if(a.weapon>=13){
-for(let j=0;j<5;j++){
-shots.push({
-x:a.x+a.dir*25,
-y:a.y-40,
-vx:a.dir*7,
-vy:(j-2)*1.2,
-owner:i,
-damage:a.weapon===17?35:22,
-life:100
-});
-}
-}else{
-let enemy=players[1-i];
-if(Math.abs(enemy.x-a.x)<150){
-enemy.hp=Math.max(0,enemy.hp-22);
-}
-}
-}
-
-function localAttack(){
-attack(slot);
 send({type:"attack"});
 }
 
-function localSpecial(){
-special(slot);
+function special(){
+if(!live)return;
 send({type:"special"});
 }
 
-function keyMap(player){
-return player===0
+function keyAction(key,down){
+const map=slot===0
 ?{left:"a",right:"d",jump:"w",attack:"f",special:"e"}
 :{left:"ArrowLeft",right:"ArrowRight",jump:"ArrowUp",attack:"k",special:"Shift"};
+
+for(const action in map){
+if(key===map[action]){
+if(action==="attack"&&down&&!previousKeys[key])attack();
+else if(action==="special"&&down&&!previousKeys[key])special();
+else if(["left","right","jump"].includes(action)){
+localKeys[action]=down;
+sendInputs();
+}
+}
+}
+previousKeys[key]=down;
 }
 
-window.onkeydown=e=>{
-let k=e.key.length===1?e.key.toLowerCase():e.key;
+window.addEventListener("keydown",e=>{
+let key=e.key.length===1?e.key.toLowerCase():e.key;
 if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key))e.preventDefault();
+keyAction(key,true);
+});
 
-if(slot<0)return;
-let map=keyMap(slot);
+window.addEventListener("keyup",e=>{
+let key=e.key.length===1?e.key.toLowerCase():e.key;
+keyAction(key,false);
+});
 
-if(localKeys[k])return;
-localKeys[k]=true;
-send({type:"input",keys:localKeys});
+document.querySelectorAll("[data-key]").forEach(btn=>{
+const action=btn.dataset.key;
 
-if(k===map.attack)localAttack();
-if(k===map.special)localSpecial();
-};
-
-window.onkeyup=e=>{
-let k=e.key.length===1?e.key.toLowerCase():e.key;
-localKeys[k]=false;
-send({type:"input",keys:localKeys});
-};
-
-function loop(t){
+function down(e){
+e.preventDefault();
 if(!live)return;
-let dt=last?Math.min(40,t-last):16;
-last=t;
 
-players.forEach((a,i)=>{
-let keys=i===slot?localKeys:remoteKeys;
-let map=keyMap(i);
+if(action==="attack"){attack();return;}
+if(action==="special"){special();return;}
 
-let left=!!keys[map.left];
-let right=!!keys[map.right];
-let jump=!!keys[map.jump];
-
-a.x+=((right?1:0)-(left?1:0))*3.4;
-if(left)a.dir=-1;
-if(right)a.dir=1;
-
-if(jump&&a.y>=310)a.vy=-10;
-a.vy+=.5;
-a.y+=a.vy;
-
-if(a.y>310){
-a.y=310;
-a.vy=0;
+localKeys[action]=true;
+sendInputs();
 }
 
-a.x=Math.max(25,Math.min(825,a.x));
-
-if(t<a.attackUntil&&a.hitId!==a.attackId&&a.weapon<13){
-let enemy=players[1-i];
-if(Math.abs(enemy.x-a.x)<75){
-a.hitId=a.attackId;
-enemy.hp=Math.max(0,enemy.hp-weapons[a.weapon][1]);
+function up(e){
+e.preventDefault();
+if(["left","right","jump"].includes(action)){
+localKeys[action]=false;
+sendInputs();
 }
 }
 
-a.anim+=dt/100;
+btn.addEventListener("pointerdown",down);
+btn.addEventListener("pointerup",up);
+btn.addEventListener("pointercancel",up);
+btn.addEventListener("pointerleave",up);
 });
 
-shots.forEach(s=>{
-s.x+=s.vx;
-s.y+=s.vy;
-s.life--;
-
-let enemy=players[1-s.owner];
-
-if(Math.abs(s.x-enemy.x)<22&&Math.abs(s.y-(enemy.y-40))<30&&s.life>0){
-enemy.hp=Math.max(0,enemy.hp-s.damage);
-s.life=0;
-}
-});
-
-shots=shots.filter(s=>s.life>0&&s.x>0&&s.x<850);
-
-players.forEach((a,i)=>{
-$("h"+i).textContent=Math.round(a.hp);
-$("hp"+i).style.width=Math.max(0,a.hp)+"%";
-});
-
-draw();
-
-if(players.some(p=>p.hp<=0)){
-live=false;
-let won=players[slot].hp>0;
-$("status").textContent=players[0].hp<=0
-?"Jogador 2 venceu!"
-:"Jogador 1 venceu!";
-
-if(won&&!paid){
-coins+=50;
-paid=true;
-save();
-renderShop();
-$("status").textContent+=" +50 moedas!";
-}
-return;
-}
-
-requestAnimationFrame(loop);
-}
-
-function draw(){
-let c=$("cv"),x=c.getContext("2d"),now=performance.now();
-
-x.clearRect(0,0,850,370);
-x.fillStyle="#1b2d46";
-x.fillRect(0,0,850,370);
-x.fillStyle="#536b83";
-x.fillRect(0,330,850,40);
-
-players.forEach((a,i)=>{
-let keys=i===slot?localKeys:remoteKeys;
-let map=keyMap(i);
-let moving=keys[map.left]||keys[map.right];
-let phase=a.anim;
-let leg=Math.sin(phase*8)*.5;
-let punching=now<a.attackUntil;
-
-x.strokeStyle=i?"#ff6b73":"#55b8ff";
-x.fillStyle=x.strokeStyle;
-x.lineWidth=7;
-x.lineCap="round";
-
-let jump=Math.max(0,310-a.y);
-
-x.beginPath();
-x.arc(a.x,a.y-75,12,0,Math.PI*2);
-x.fill();
-
-x.beginPath();
-x.moveTo(a.x,a.y-62);
-x.lineTo(a.x,a.y-25);
-
-x.moveTo(a.x,a.y-52);
-x.lineTo(a.x-18+(moving?leg*8:0),a.y-38);
-
-x.moveTo(a.x,a.y-52);
-x.lineTo(
-a.x+(punching?a.dir*32:18+(moving?leg*5:0)),
-a.y-38
-);
-
-x.moveTo(a.x,a.y-25);
-x.lineTo(a.x-13+leg*12,a.y-jump*.15);
-
-x.moveTo(a.x,a.y-25);
-x.lineTo(a.x+13-leg*12,a.y-jump*.15);
-
-x.stroke();
-
-if(punching){
-x.globalAlpha=.35;
-x.lineWidth=3;
-x.beginPath();
-x.arc(a.x+a.dir*28,a.y-43,14,0,Math.PI*2);
-x.stroke();
-x.globalAlpha=1;
-}
-});
-
-x.fillStyle="#f7d56b";
-shots.forEach(s=>{
-x.beginPath();
-x.arc(s.x,s.y,6,0,Math.PI*2);
-x.fill();
+function updateHud(){
+players.forEach((p,i)=>{
+if(!p)return;
+$("h"+i).textContent=Math.max(0,Math.round(p.hp));
+$("hp"+i).style.width=Math.max(0,p.hp)+"%";
 });
 }
 
-// Botão de tela cheia
+function drawStickman(ctx,p,i,time){
+if(!p)return;
+
+const x=p.x;
+const y=p.y;
+const dir=p.dir||1;
+const anim=p.animation||"idle";
+const moving=anim==="run";
+const jumping=anim==="jump";
+const attacking=anim==="attack"||anim==="special";
+const hurt=anim==="hurt";
+const defeated=anim==="defeat";
+
+const color=i===0?"#55b8ff":"#ff6b73";
+const phase=time/90;
+const swing=moving?Math.sin(phase)*13:0;
+const jumpOffset=jumping?Math.sin(phase)*4:0;
+
+ctx.save();
+ctx.translate(x,y+jumpOffset);
+ctx.scale(defeated?1:1,defeated?.35:1);
+
+ctx.strokeStyle=color;
+ctx.fillStyle=color;
+ctx.lineWidth=7;
+ctx.lineCap="round";
+ctx.lineJoin="round";
+
+if(p.hitFlash>0&&Math.floor(time/70)%2===0){
+ctx.strokeStyle="#ffffff";
+ctx.fillStyle="#ffffff";
+}
+
+const headY=-76;
+const bodyTop=-62;
+const bodyBottom=-27;
+
+ctx.beginPath();
+ctx.arc(0,headY,12,0,Math.PI*2);
+ctx.fill();
+
+ctx.beginPath();
+ctx.moveTo(0,bodyTop);
+ctx.lineTo(0,bodyBottom);
+
+// Braço de trás
+ctx.moveTo(0,-52);
+ctx.lineTo(-dir*17,-36);
+
+// Braço da frente
+ctx.moveTo(0,-52);
+if(attacking){
+ctx.lineTo(dir*35,-48);
+}else if(hurt){
+ctx.lineTo(-dir*18,-64);
+}else{
+ctx.lineTo(dir*18,-36);
+}
+
+// Pernas animadas
+ctx.moveTo(0,bodyBottom);
+ctx.lineTo(-10+swing,-2);
+ctx.moveTo(0,bodyBottom);
+ctx.lineTo(10-swing,-2);
+ctx.stroke();
+
+// Arma visual
+if(p.weapon>0){
+ctx.save();
+ctx.translate(dir*22,-45);
+ctx.rotate(attacking?dir*.7:dir*.2);
+ctx.strokeStyle=p.weapon===17?"#b76cff":
+p.weapon===18?"#e6e6ff":"#f5d66c";
+ctx.lineWidth=5;
+ctx.beginPath();
+ctx.moveTo(0,0);
+ctx.lineTo(0,-27);
+ctx.stroke();
+ctx.restore();
+}
+
+// Efeito de ataque
+if(attacking){
+ctx.globalAlpha=.45;
+ctx.strokeStyle=p.weapon===18?"#d6c8ff":"#ffe27a";
+ctx.lineWidth=4;
+ctx.beginPath();
+ctx.arc(dir*30,-46,22,-.8,.8);
+ctx.stroke();
+}
+
+ctx.restore();
+}
+
+function drawLoop(time){
+if(!live)return;
+
+animationTime=time;
+const canvas=$("cv");
+const ctx=canvas.getContext("2d");
+
+ctx.clearRect(0,0,850,370);
+
+const bg=ctx.createLinearGradient(0,0,0,370);
+bg.addColorStop(0,"#18283d");
+bg.addColorStop(1,"#263c55");
+ctx.fillStyle=bg;
+ctx.fillRect(0,0,850,370);
+
+// Cenário
+ctx.fillStyle="#536b83";
+ctx.fillRect(0,330,850,40);
+
+ctx.strokeStyle="#758da4";
+ctx.lineWidth=2;
+ctx.beginPath();
+ctx.moveTo(0,330);
+ctx.lineTo(850,330);
+ctx.stroke();
+
+// Jogadores
+players.forEach((p,i)=>{
+drawStickman(ctx,p,i,time);
+});
+
+// Projéteis
+projectiles.forEach(s=>{
+ctx.fillStyle="#ffe17a";
+ctx.beginPath();
+ctx.arc(s.x,s.y,6,0,Math.PI*2);
+ctx.fill();
+});
+
+if(players.length===2){
+ctx.fillStyle="#ffffff";
+ctx.font="13px Arial";
+ctx.textAlign="center";
+ctx.fillText("JOGADOR 1",players[0].x,players[0].y+22);
+ctx.fillText("JOGADOR 2",players[1].x,players[1].y+22);
+}
+
+requestAnimationFrame(drawLoop);
+}
+
 $("fullscreen").onclick=async()=>{
 try{
 if(!document.fullscreenElement){
@@ -543,43 +555,7 @@ $("status").textContent="Tela cheia indisponível.";
 };
 
 document.addEventListener("fullscreenchange",()=>{
-$("fullscreen").textContent=document.fullscreenElement
-?"⛶ Sair"
-:"⛶ Tela cheia";
-});
-
-// Controles de toque
-document.querySelectorAll("[data-key]").forEach(btn=>{
-let down=e=>{
-e.preventDefault();
-if(slot<0)return;
-
-let action=btn.dataset.key;
-if(action==="attack"){localAttack();return;}
-if(action==="special"){localSpecial();return;}
-
-let map=keyMap(slot);
-let key=map[action];
-localKeys[key]=true;
-send({type:"input",keys:localKeys});
-};
-
-let up=e=>{
-e.preventDefault();
-let action=btn.dataset.key;
-let map=keyMap(slot);
-let key=map[action];
-
-if(key){
-localKeys[key]=false;
-send({type:"input",keys:localKeys});
-}
-};
-
-btn.addEventListener("pointerdown",down);
-btn.addEventListener("pointerup",up);
-btn.addEventListener("pointercancel",up);
-btn.addEventListener("pointerleave",up);
+$("fullscreen").textContent=document.fullscreenElement?"⛶ Sair":"⛶";
 });
 
 })();
