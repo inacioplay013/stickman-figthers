@@ -27,13 +27,14 @@ const weapons = [
   {name:"Canhão de energia",damage:13,range:600,speed:8},
   {name:"Espingarda de energia",damage:7,range:350,speed:10},
   {name:"VOID DESTROYER",damage:35,range:650,speed:13},
-  {name:"SOUL REAPER",damage:32,range:650,speed:11}
+  {name:"SOUL REAPER",damage:32,range:650,speed:11},
+  {name:"Lança-chamas",damage:5,range:260,speed:7,fire:true},
+  {name:"Foice gigante",damage:25,range:125,speed:0}
 ];
 
 const server = http.createServer((req,res)=>{
   let file = decodeURIComponent((req.url || "/").split("?")[0]);
   if(file === "/") file = "/index.html";
-
   const full = path.resolve(ROOT,"."+file);
 
   if(!full.startsWith(ROOT)){
@@ -46,7 +47,6 @@ const server = http.createServer((req,res)=>{
       res.writeHead(404);
       return res.end("Arquivo não encontrado");
     }
-
     const types={
       ".html":"text/html; charset=utf-8",
       ".js":"text/javascript",
@@ -54,7 +54,6 @@ const server = http.createServer((req,res)=>{
       ".png":"image/png",
       ".jpg":"image/jpeg"
     };
-
     res.writeHead(200,{"Content-Type":types[path.extname(full)]||"application/octet-stream"});
     res.end(data);
   });
@@ -62,21 +61,20 @@ const server = http.createServer((req,res)=>{
 
 const wss = new WebSocket.Server({server});
 
-function send(client,data){
-  if(client && client.readyState===WebSocket.OPEN){
-    client.send(JSON.stringify(data));
-  }
+function send(c,d){
+  if(c && c.readyState===WebSocket.OPEN)c.send(JSON.stringify(d));
 }
 
 function broadcast(room,data){
   room.clients.forEach(c=>send(c,data));
 }
 
-function makePlayer(x){
+function makePlayer(x,team,bot=false){
   return {
     x,y:300,vx:0,vy:0,hp:100,dir:x<425?1:-1,
-    weapon:0,grounded:true,attackCooldown:0,
-    specialCooldown:0,attackTimer:0,animation:"idle",hitFlash:0
+    weapon:0,team,bot,grounded:true,
+    attackCooldown:0,specialCooldown:0,attackTimer:0,
+    animation:"idle",hitFlash:0,burn:0
   };
 }
 
@@ -88,167 +86,220 @@ function makeCode(){
   return code;
 }
 
-function createRoom(client,isAI,difficulty){
-  const code=makeCode();
-
+function createRoom(client,msg){
+  const mode=["online","ai","2v2","boss","tournament","king"].includes(msg.mode)?msg.mode:"online";
+  const teamMode=mode==="2v2";
   const room={
-    code,
-    clients:[client],
-    players:[makePlayer(180),makePlayer(670)],
-    inputs:[
-      {left:false,right:false,jump:false},
-      {left:false,right:false,jump:false}
-    ],
-    ready:[false,false],
-    projectiles:[],
+    code:makeCode(),
+    mode,
+    clients:[],
+    players:[null,null,null,null],
+    inputs:Array.from({length:4},()=>({left:false,right:false,jump:false})),
+    ready:[false,false,false,false],
     running:false,
-    isAI,
-    difficulty:["easy","normal","hard"].includes(difficulty)?difficulty:"normal",
-    aiTick:0
+    projectiles:[],
+    difficulty:["easy","normal","hard"].includes(msg.difficulty)?msg.difficulty:"normal",
+    aiTick:0,
+    boss:mode==="boss"?{x:680,y:300,hp:1200,maxHp:1200,cooldown:0}:null,
+    rounds:0,
+    maxPlayers:teamMode?4:2
   };
 
-  rooms.set(code,room);
-  client.room=code;
+  room.players[0]=makePlayer(150,0,false);
+  room.clients.push(client);
+  client.room=room.code;
   client.slot=0;
+
+  if(mode==="ai" || mode==="tournament" || mode==="king"){
+    room.players[1]=makePlayer(700,1,true);
+  }
+
+  if(teamMode){
+    const ally=Math.min(1,Number(msg.allyBots)||0);
+    const enemy=Math.min(2,Number(msg.enemyBots)||0);
+    if(ally)room.players[1]=makePlayer(300,0,true);
+    if(enemy>=1)room.players[2]=makePlayer(550,1,true);
+    if(enemy>=2)room.players[3]=makePlayer(700,1,true);
+  }
+
+  if(mode==="boss"){
+    const allies=Math.min(1,Number(msg.allyBots)||0);
+    if(allies)room.players[1]=makePlayer(300,0,true);
+  }
+
+  rooms.set(room.code,room);
   return room;
 }
 
-function getRoom(client){
-  return rooms.get(client.room);
+function getRoom(c){
+  return rooms.get(c.room);
 }
 
-function leave(client){
-  const room=getRoom(client);
+function leave(c){
+  const room=getRoom(c);
   if(!room)return;
 
-  if(room.isAI){
-    rooms.delete(room.code);
-  }else{
-    room.clients=room.clients.filter(c=>c!==client);
-    broadcast(room,{type:"opponent-left"});
-    if(room.clients.length===0)rooms.delete(room.code);
+  if(room.players[c.slot] && !room.players[c.slot].bot){
+    room.players[c.slot]=null;
+    room.ready[c.slot]=false;
   }
 
-  client.room=null;
-  client.slot=null;
+  room.clients=room.clients.filter(x=>x!==c);
+  c.room=null;
+  c.slot=null;
+
+  if(room.clients.length===0)rooms.delete(room.code);
+  else broadcast(room,{type:"player-left",slot:c.slot});
+}
+
+function openSlot(room){
+  const order=room.mode==="2v2"?[2,1,3]:[1];
+  return order.find(i=>i<room.maxPlayers && !room.players[i]) ?? -1;
+}
+
+function occupied(room){
+  return room.players.filter(Boolean).length;
 }
 
 function startRoom(room){
   room.running=true;
   room.projectiles=[];
   room.aiTick=0;
-
-  room.players[0]=makePlayer(180);
-  room.players[1]=makePlayer(670);
-
-  broadcast(room,{
-    type:"start",
-    weapons:room.players.map(p=>p.weapon),
-    ai:room.isAI
+  room.players.forEach((p,i)=>{
+    if(p){
+      p.hp=100;
+      p.x=[150,300,550,700][i];
+      p.y=300;
+      p.vx=0;
+      p.vy=0;
+      p.grounded=true;
+      p.attackCooldown=0;
+      p.specialCooldown=0;
+    }
   });
+  broadcast(room,{type:"start",mode:room.mode});
 }
 
-function fire(room,slot,isSpecial=false){
-  if(!room.running)return;
-
+function enemies(room,slot){
   const p=room.players[slot];
-  const target=room.players[1-slot];
-  if(!p||!target||p.hp<=0)return;
+  return room.players
+    .map((x,i)=>({p:x,i}))
+    .filter(x=>x.p && x.p.hp>0 && x.i!==slot &&
+      (room.mode==="boss" ? false : x.p.team!==p.team));
+}
 
-  const w=weapons[p.weapon]||weapons[0];
+function nearestEnemy(room,slot){
+  const list=enemies(room,slot);
+  list.sort((a,b)=>Math.abs(a.p.x-room.players[slot].x)-Math.abs(b.p.x-room.players[slot].x));
+  return list[0]||null;
+}
 
-  if(isSpecial){
+function hit(room,attacker,target,damage){
+  if(!target || target.hp<=0)return;
+  target.hp=Math.max(0,target.hp-damage);
+  target.hitFlash=8;
+  if(attacker.weapon===19)target.burn=100;
+}
+
+function fire(room,slot,special=false){
+  const p=room.players[slot];
+  if(!room.running || !p || p.hp<=0)return;
+
+  if(special){
     if(p.specialCooldown>0)return;
     p.specialCooldown=1350;
   }else{
     if(p.attackCooldown>0)return;
-    p.attackCooldown=slot===1&&room.isAI?60:16;
+    p.attackCooldown=p.bot?55:18;
   }
 
+  const w=weapons[p.weapon]||weapons[0];
   p.attackTimer=12;
-  p.animation=isSpecial?"special":"attack";
-
-  const damage=isSpecial?Math.round(w.damage*1.6):w.damage;
+  p.animation=special?"special":"attack";
+  const damage=special?Math.round(w.damage*1.6):w.damage;
 
   if(w.speed>0){
     room.projectiles.push({
-      x:p.x+p.dir*25,
-      y:p.y-45,
-      vx:p.dir*w.speed*(isSpecial?1.35:1),
-      damage,
-      owner:slot,
-      life:90,
-      size:isSpecial?12:7
+      x:p.x+p.dir*25,y:p.y-45,
+      vx:p.dir*w.speed*(special?1.3:1),
+      damage,owner:slot,life:w.fire?35:90,
+      size:w.fire?12:7,fire:!!w.fire
     });
-  }else if(Math.abs(target.x-p.x)<=w.range){
-    target.hp=Math.max(0,target.hp-damage);
-    target.hitFlash=8;
+    return;
+  }
+
+  if(room.mode==="boss"){
+    if(Math.abs(room.boss.x-p.x)<=w.range){
+      room.boss.hp=Math.max(0,room.boss.hp-damage);
+    }
+    return;
+  }
+
+  const target=nearestEnemy(room,slot);
+  if(target && Math.abs(target.p.x-p.x)<=w.range){
+    hit(room,p,target.p,damage);
   }
 }
 
-function updateAI(room){
-  const bot=room.players[1];
-  const human=room.players[0];
-  if(!bot||!human||human.hp<=0||bot.hp<=0)return;
-
+function updateBots(room){
   room.aiTick++;
-
   const levels={
-    easy:{speed:1.5,delay:105,jump:0},
-    normal:{speed:2.5,delay:60,jump:150},
-    hard:{speed:3.5,delay:38,jump:75}
+    easy:{speed:1.5,delay:105},
+    normal:{speed:2.5,delay:65},
+    hard:{speed:3.5,delay:42}
   };
-
   const cfg=levels[room.difficulty]||levels.normal;
-  const w=weapons[bot.weapon]||weapons[0];
-  const distance=human.x-bot.x;
-  const abs=Math.abs(distance);
 
-  bot.dir=distance>=0?1:-1;
+  room.players.forEach((bot,i)=>{
+    if(!bot || !bot.bot || bot.hp<=0)return;
 
-  // A IA tenta chegar perto quando usa armas corpo a corpo.
-  const ideal=w.speed>0?220:30;
+    if(room.mode==="boss"){
+      const target=room.boss;
+      const dx=target.x-bot.x;
+      bot.dir=dx>=0?1:-1;
+      bot.vx=Math.abs(dx)>100?bot.dir*cfg.speed:0;
+      if(Math.abs(dx)<180 && bot.attackCooldown<=0){
+        fire(room,i);
+        bot.attackCooldown=cfg.delay;
+      }
+      return;
+    }
 
-  if(abs>ideal+8){
-    bot.vx=bot.dir*cfg.speed;
-  }else if(w.speed>0&&abs<150){
-    bot.vx=-bot.dir*1.3;
-  }else{
-    bot.vx=0;
-  }
+    const target=nearestEnemy(room,i);
+    if(!target)return;
+    const dx=target.p.x-bot.x;
+    const dist=Math.abs(dx);
+    const w=weapons[bot.weapon]||weapons[0];
+    bot.dir=dx>=0?1:-1;
+    const desired=w.speed>0?210:Math.min(w.range-5,70);
 
-  if(cfg.jump>0&&bot.grounded&&abs>100&&room.aiTick%cfg.jump===0){
-    bot.vy=-10;
-    bot.grounded=false;
-  }
+    if(dist>desired+10)bot.vx=bot.dir*cfg.speed;
+    else if(w.speed>0 && dist<130)bot.vx=-bot.dir*1.2;
+    else bot.vx=0;
 
-  const inRange=w.speed>0?abs<w.range:abs<=w.range;
-
-  if(inRange&&bot.attackCooldown<=0){
-    fire(room,1,false);
-    bot.attackCooldown=cfg.delay;
-  }
-
-  if(abs<w.range+60&&bot.specialCooldown<=0&&room.aiTick%300===0){
-    fire(room,1,true);
-  }
+    if(dist<=w.range+30 && bot.attackCooldown<=0){
+      fire(room,i);
+      bot.attackCooldown=cfg.delay;
+    }
+    if(dist<w.range+60 && bot.specialCooldown<=0 && room.aiTick%300===0){
+      fire(room,i,true);
+    }
+  });
 }
 
 function updateRoom(room){
   if(!room.running)return;
+  updateBots(room);
 
-  if(room.isAI)updateAI(room);
+  room.players.forEach((p,i)=>{
+    if(!p || p.hp<=0)return;
+    const input=room.inputs[i]||{};
 
-  for(let i=0;i<2;i++){
-    const p=room.players[i];
-    const input=room.inputs[i];
-
-    if(!room.isAI||i===0){
+    if(!p.bot){
       p.vx=0;
       if(input.left)p.vx=-3.4;
       if(input.right)p.vx=3.4;
-
-      if(input.jump&&p.grounded){
+      if(input.jump && p.grounded){
         p.vy=-11;
         p.grounded=false;
       }
@@ -263,47 +314,86 @@ function updateRoom(room){
       p.vy=0;
       p.grounded=true;
     }
-
     p.x=Math.max(25,Math.min(825,p.x));
 
-    if(p.vx!==0&&p.attackTimer<=0)p.animation="run";
+    if(p.vx!==0 && p.attackTimer<=0)p.animation="run";
     else if(p.attackTimer<=0)p.animation=p.grounded?"idle":"jump";
 
     if(p.attackCooldown>0)p.attackCooldown--;
     if(p.specialCooldown>0)p.specialCooldown--;
     if(p.attackTimer>0)p.attackTimer--;
     if(p.hitFlash>0)p.hitFlash--;
+
+    if(p.burn>0){
+      p.burn--;
+      if(p.burn%20===0)p.hp=Math.max(0,p.hp-1);
+    }
+  });
+
+  if(room.boss && room.boss.hp>0){
+    room.boss.cooldown--;
+    if(room.boss.cooldown<=0){
+      room.boss.cooldown=65;
+      room.players.forEach(p=>{
+        if(p && p.hp>0 && Math.abs(p.x-room.boss.x)<230){
+          p.hp=Math.max(0,p.hp-5);
+          p.hitFlash=8;
+        }
+      });
+    }
   }
 
   for(let i=room.projectiles.length-1;i>=0;i--){
     const s=room.projectiles[i];
-    const target=room.players[1-s.owner];
-
     s.x+=s.vx;
     s.life--;
 
-    if(target&&Math.abs(s.x-target.x)<23&&Math.abs(s.y-(target.y-45))<35){
-      target.hp=Math.max(0,target.hp-s.damage);
-      target.hitFlash=8;
-      room.projectiles.splice(i,1);
-      continue;
+    if(room.mode==="boss"){
+      if(room.boss && Math.abs(s.x-room.boss.x)<35){
+        room.boss.hp=Math.max(0,room.boss.hp-s.damage);
+        room.projectiles.splice(i,1);
+        continue;
+      }
+    }else{
+      const target=room.players.find((p,j)=>p && j!==s.owner &&
+        p.hp>0 && p.team!==room.players[s.owner].team &&
+        Math.abs(s.x-p.x)<25 && Math.abs(s.y-(p.y-45))<35);
+      if(target){
+        hit(room,room.players[s.owner],target,s.damage);
+        room.projectiles.splice(i,1);
+        continue;
+      }
     }
 
-    if(s.life<=0||s.x<0||s.x>850){
-      room.projectiles.splice(i,1);
+    if(s.life<=0 || s.x<0 || s.x>850)room.projectiles.splice(i,1);
+  }
+
+  let winner=null;
+  if(room.mode==="boss"){
+    if(room.boss.hp<=0)winner=0;
+    else if(!room.players.some(p=>p && p.team===0 && p.hp>0))winner=1;
+  }else if(room.mode==="2v2"){
+    const alive0=room.players.some(p=>p && p.team===0 && p.hp>0);
+    const alive1=room.players.some(p=>p && p.team===1 && p.hp>0);
+    if(!alive0)winner=1;
+    if(!alive1)winner=0;
+  }else{
+    const alive=room.players.filter(p=>p && p.hp>0);
+    if(alive.length<=1 && occupied(room)>1){
+      winner=alive.length?room.players.indexOf(alive[0]):-1;
     }
   }
 
-  if(room.players[0].hp<=0||room.players[1].hp<=0){
+  if(winner!==null){
     room.running=false;
-    const winner=room.players[0].hp>0?0:1;
-    broadcast(room,{type:"game-over",winner});
+    broadcast(room,{type:"game-over",winner,mode:room.mode});
   }
 
   broadcast(room,{
     type:"state",
     players:room.players,
-    projectiles:room.projectiles
+    projectiles:room.projectiles,
+    boss:room.boss
   });
 }
 
@@ -313,39 +403,33 @@ wss.on("connection",client=>{
 
   client.on("message",raw=>{
     let msg;
-    try{msg=JSON.parse(raw.toString());}
-    catch(e){return;}
+    try{msg=JSON.parse(raw.toString());}catch(e){return;}
 
     if(msg.type==="create"){
       if(client.room)leave(client);
-      const room=createRoom(client,false,"normal");
-      send(client,{type:"joined",code:room.code,slot:0});
-      return;
-    }
-
-    if(msg.type==="create-ai"){
-      if(client.room)leave(client);
-      const room=createRoom(client,true,msg.difficulty);
-      send(client,{type:"joined",code:room.code,slot:0,ai:true});
+      const room=createRoom(client,msg);
+      send(client,{type:"joined",code:room.code,slot:0,mode:room.mode});
       return;
     }
 
     if(msg.type==="join"){
       const room=rooms.get(String(msg.code||"").toUpperCase());
-
-      if(!room||room.isAI||room.clients.length>=2||room.running){
-        send(client,{type:"error",message:"Sala inválida ou cheia."});
+      if(!room || room.running || room.clients.length>=room.maxPlayers){
+        send(client,{type:"error",message:"Sala inválida, cheia ou já iniciada."});
         return;
       }
-
       if(client.room)leave(client);
-
+      const slot=openSlot(room);
+      if(slot<0){
+        send(client,{type:"error",message:"Não há vaga nesta sala."});
+        return;
+      }
+      room.players[slot]=makePlayer([150,300,550,700][slot],slot===0||slot===1?0:1,false);
       room.clients.push(client);
       client.room=room.code;
-      client.slot=1;
-
-      send(client,{type:"joined",code:room.code,slot:1});
-      broadcast(room,{type:"opponent-joined"});
+      client.slot=slot;
+      send(client,{type:"joined",code:room.code,slot,mode:room.mode});
+      broadcast(room,{type:"player-joined",slot});
       return;
     }
 
@@ -357,7 +441,6 @@ wss.on("connection",client=>{
 
     const room=getRoom(client);
     if(!room)return;
-
     const slot=client.slot;
 
     if(msg.type==="start"){
@@ -366,19 +449,19 @@ wss.on("connection",client=>{
         send(client,{type:"error",message:"Arma inválida."});
         return;
       }
-
       room.players[slot].weapon=weapon;
       room.ready[slot]=true;
 
-      if(room.isAI){
-        const aiWeapon=Number(msg.aiWeapon);
-        room.players[1].weapon=
-          Number.isInteger(aiWeapon)&&weapons[aiWeapon]?aiWeapon:0;
-        startRoom(room);
-      }else if(room.clients.length===2&&room.ready.every(Boolean)){
+      if(room.mode==="ai" || room.mode==="tournament" || room.mode==="king"){
+        room.players[1].weapon=Number(msg.aiWeapon)||0;
+      }
+
+      const humansReady=room.clients.every(c=>room.ready[c.slot]);
+      if(humansReady && occupied(room)>=2){
         startRoom(room);
       }else{
         send(client,{type:"waiting"});
+        broadcast(room,{type:"waiting-count",ready:room.clients.filter(c=>room.ready[c.slot]).length,total:room.clients.length});
       }
       return;
     }
@@ -386,28 +469,15 @@ wss.on("connection",client=>{
     if(msg.type==="input"){
       if(!room.running)return;
       const k=msg.keys||{};
-      room.inputs[slot]={
-        left:!!k.left,
-        right:!!k.right,
-        jump:!!k.jump
-      };
+      room.inputs[slot]={left:!!k.left,right:!!k.right,jump:!!k.jump};
       return;
     }
 
-    if(msg.type==="attack"){
-      fire(room,slot,false);
-      return;
-    }
-
-    if(msg.type==="special"){
-      fire(room,slot,true);
-      return;
-    }
+    if(msg.type==="attack"){fire(room,slot);return;}
+    if(msg.type==="special"){fire(room,slot,true);return;}
   });
 
-  client.on("close",()=>{
-    if(client.room)leave(client);
-  });
+  client.on("close",()=>{if(client.room)leave(client);});
 });
 
 setInterval(()=>{
