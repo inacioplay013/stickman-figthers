@@ -12,6 +12,7 @@ main{max-width:950px;margin:auto}
 .box{background:#1b293d;padding:14px;border-radius:12px;margin:10px 0}
 button,input,select{padding:11px;border-radius:8px;background:#263b55;color:white;border:1px solid #62748b}
 button{cursor:pointer;font-weight:bold}
+button:disabled{opacity:.4}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .row>*{flex:1;min-width:100px}
 .hidden{display:none!important}
@@ -21,13 +22,14 @@ canvas{width:100%;height:auto;display:block;background:#192a40;border-radius:10p
 #hud{display:flex;gap:10px;margin:10px 0}
 .hpbox{flex:1}
 .hpwrap{height:17px;background:#39465a;border-radius:20px;overflow:hidden}
-.hpbar{height:100%}
+.hpbar{height:100%;transition:width .1s}
 #touch{display:none;justify-content:space-between;gap:8px;margin-top:10px;touch-action:none}
 .touchgroup{display:flex;gap:6px}
 #touch button{min-width:48px;min-height:54px;font-size:20px;touch-action:none}
 #leave{background:#8e2937}
 #fullscreen{display:block;margin:10px auto;min-width:180px}
 #game:fullscreen{background:#101827;padding:12px;overflow:auto}
+#shop button{margin:3px;font-size:12px}
 @media(max-width:700px),(pointer:coarse){
 #touch{display:flex}
 body{padding:5px}
@@ -40,15 +42,28 @@ body{padding:5px}
 
 <section id="lobby" class="box">
 <p>Escolha seu modo de jogo:</p>
+
 <div class="row">
 <button id="create">CRIAR SALA ONLINE</button>
 <button id="createAI">🤖 JOGAR CONTRA IA</button>
 </div>
+
 <div class="row">
 <input id="codeInput" placeholder="Código da sala" maxlength="5">
 <button id="join">ENTRAR NA SALA</button>
 </div>
+
+<div id="difficultyBox">
+<p>🎮 Dificuldade da IA:</p>
+<select id="difficulty">
+<option value="easy">Fácil</option>
+<option value="normal" selected>Normal</option>
+<option value="hard">Difícil</option>
+</select>
+</div>
+
 <p id="msg" class="muted">Escolha um modo.</p>
+
 <div id="room" class="hidden">
 <p>Código da sala:</p>
 <div id="roomCode" class="code"></div>
@@ -59,14 +74,14 @@ body{padding:5px}
 <h2>🛒 Preparação</h2>
 <p>Moedas: <b id="coins">0</b> 💰</p>
 
-<h3>Armas disponíveis</h3>
+<h3>Loja de armas</h3>
 <div id="shop"></div>
 
 <p>Sua arma:</p>
 <select id="weapon"></select>
 
 <div id="aiChoice" class="hidden">
-<p>🤖 Arma da IA:</p>
+<p>🤖 Escolha a arma da IA:</p>
 <select id="aiWeapon"></select>
 </div>
 
@@ -76,6 +91,7 @@ body{padding:5px}
 <button id="redeem">DESBLOQUEAR</button>
 </div>
 <p id="shopMsg" class="muted"></p>
+
 <button id="ready">COMEÇAR PARTIDA</button>
 <p id="wait" class="muted"></p>
 </section>
@@ -133,7 +149,13 @@ const weapons=[
 const prices=[0,50,60,70,90,90,110,100,120,120,130,140,180,100,140,180,160];
 
 let coins=Number(localStorage.getItem("sf_coins")||0);
-let unlocked=JSON.parse(localStorage.getItem("sf_unlocked")||"[0]");
+let unlocked;
+
+try{
+unlocked=JSON.parse(localStorage.getItem("sf_unlocked")||"[0]");
+}catch(e){
+unlocked=[0];
+}
 unlocked=[...new Set([0,...unlocked])];
 
 let ws=null,slot=-1,roomMode="online";
@@ -148,18 +170,17 @@ localStorage.setItem("sf_unlocked",JSON.stringify(unlocked));
 }
 
 function fillSelects(){
-$("coins").textContent=coins;
 $("shop").innerHTML="";
 $("weapon").innerHTML="";
 $("aiWeapon").innerHTML="";
 
 weapons.forEach((w,i)=>{
-if(!unlocked.includes(i)&&i<17){
+if(i<17&&!unlocked.includes(i)){
 const b=document.createElement("button");
 b.textContent=w[0]+" - "+prices[i]+" moedas";
 b.disabled=coins<prices[i];
-b.style.margin="3px";
 b.onclick=()=>{
+if(coins<prices[i])return;
 coins-=prices[i];
 unlocked.push(i);
 save();
@@ -246,9 +267,17 @@ roomMode="online";
 action("join");
 };
 
-$("createAI").onclick=()=>{
+$("createAI").onclick=async()=>{
 roomMode="ai";
-action("create-ai");
+try{
+await connect();
+send({
+type:"create-ai",
+difficulty:$("difficulty").value
+});
+}catch(e){
+$("msg").textContent=e.message;
+}
 };
 
 function receive(m){
@@ -263,7 +292,7 @@ $("roomCode").textContent=m.code;
 $("room").classList.remove("hidden");
 $("setup").classList.remove("hidden");
 $("aiChoice").classList.toggle("hidden",roomMode!=="ai");
-$("msg").textContent=roomMode==="ai"?"Escolha a arma da IA!":"Sala criada. Compartilhe o código!";
+$("msg").textContent=roomMode==="ai"?"Escolha sua arma e a arma da IA!":"Sala criada. Compartilhe o código!";
 return;
 }
 
@@ -305,7 +334,6 @@ return;
 if(m.type==="opponent-left"){
 live=false;
 $("status").textContent="O adversário saiu.";
-return;
 }
 }
 
@@ -453,10 +481,8 @@ ctx.moveTo(0,-62);
 ctx.lineTo(0,-27);
 ctx.moveTo(0,-52);
 ctx.lineTo(-dir*18,-36);
-
 ctx.moveTo(0,-52);
 ctx.lineTo(p.animation==="attack"?dir*37:dir*18,-45);
-
 ctx.moveTo(0,-27);
 ctx.lineTo(-10+swing,-2);
 ctx.moveTo(0,-27);
