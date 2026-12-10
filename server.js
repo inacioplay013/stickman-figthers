@@ -34,7 +34,7 @@ const server = http.createServer((req,res)=>{
   let file = decodeURIComponent((req.url || "/").split("?")[0]);
   if(file === "/") file = "/index.html";
 
-  const full = path.normalize(path.join(ROOT,file));
+  const full = path.resolve(ROOT,"."+file);
 
   if(!full.startsWith(ROOT)){
     res.writeHead(403);
@@ -47,16 +47,15 @@ const server = http.createServer((req,res)=>{
       return res.end("Arquivo não encontrado");
     }
 
-    const ext = path.extname(full);
-    const types = {
-      ".html":"text/html",
+    const types={
+      ".html":"text/html; charset=utf-8",
       ".js":"text/javascript",
       ".css":"text/css",
       ".png":"image/png",
       ".jpg":"image/jpeg"
     };
 
-    res.writeHead(200,{"Content-Type":types[ext] || "application/octet-stream"});
+    res.writeHead(200,{"Content-Type":types[path.extname(full)]||"application/octet-stream"});
     res.end(data);
   });
 });
@@ -64,30 +63,20 @@ const server = http.createServer((req,res)=>{
 const wss = new WebSocket.Server({server});
 
 function send(client,data){
-  if(client && client.readyState === WebSocket.OPEN){
+  if(client && client.readyState===WebSocket.OPEN){
     client.send(JSON.stringify(data));
   }
 }
 
 function broadcast(room,data){
-  room.clients.forEach(client=>send(client,data));
+  room.clients.forEach(c=>send(c,data));
 }
 
-function makePlayer(x,weapon){
+function makePlayer(x){
   return {
-    x,
-    y:300,
-    vx:0,
-    vy:0,
-    hp:100,
-    dir:x<425?1:-1,
-    weapon,
-    grounded:true,
-    attackCooldown:0,
-    specialCooldown:0,
-    attackTimer:0,
-    animation:"idle",
-    hitFlash:0
+    x,y:300,vx:0,vy:0,hp:100,dir:x<425?1:-1,
+    weapon:0,grounded:true,attackCooldown:0,
+    specialCooldown:0,attackTimer:0,animation:"idle",hitFlash:0
   };
 }
 
@@ -99,28 +88,28 @@ function makeCode(){
   return code;
 }
 
-function createRoom(client,isAI=false){
+function createRoom(client,isAI,difficulty){
   const code=makeCode();
 
   const room={
     code,
     clients:[client],
-    players:[makePlayer(180,0),makePlayer(670,0)],
+    players:[makePlayer(180),makePlayer(670)],
     inputs:[
       {left:false,right:false,jump:false},
       {left:false,right:false,jump:false}
     ],
+    ready:[false,false],
     projectiles:[],
     running:false,
     isAI,
-    aiTick:0,
-    winner:null
+    difficulty:["easy","normal","hard"].includes(difficulty)?difficulty:"normal",
+    aiTick:0
   };
 
   rooms.set(code,room);
   client.room=code;
   client.slot=0;
-
   return room;
 }
 
@@ -137,10 +126,7 @@ function leave(client){
   }else{
     room.clients=room.clients.filter(c=>c!==client);
     broadcast(room,{type:"opponent-left"});
-
-    if(room.clients.length===0){
-      rooms.delete(room.code);
-    }
+    if(room.clients.length===0)rooms.delete(room.code);
   }
 
   client.room=null;
@@ -149,19 +135,11 @@ function leave(client){
 
 function startRoom(room){
   room.running=true;
-  room.winner=null;
   room.projectiles=[];
   room.aiTick=0;
 
-  room.players=[
-    makePlayer(180,room.players[0].weapon),
-    makePlayer(670,room.players[1].weapon)
-  ];
-
-  room.inputs=[
-    {left:false,right:false,jump:false},
-    {left:false,right:false,jump:false}
-  ];
+  room.players[0]=makePlayer(180);
+  room.players[1]=makePlayer(670);
 
   broadcast(room,{
     type:"start",
@@ -173,128 +151,85 @@ function startRoom(room){
 function fire(room,slot,isSpecial=false){
   if(!room.running)return;
 
-  const player=room.players[slot];
-  const opponent=room.players[1-slot];
-  if(!player||!opponent||player.hp<=0)return;
+  const p=room.players[slot];
+  const target=room.players[1-slot];
+  if(!p||!target||p.hp<=0)return;
 
-  const weapon=weapons[player.weapon] || weapons[0];
+  const w=weapons[p.weapon]||weapons[0];
 
   if(isSpecial){
-    if(player.specialCooldown>0)return;
-    player.specialCooldown=1350;
+    if(p.specialCooldown>0)return;
+    p.specialCooldown=1350;
   }else{
-    if(player.attackCooldown>0)return;
-    player.attackCooldown=slot===1&&room.isAI?60:16;
+    if(p.attackCooldown>0)return;
+    p.attackCooldown=slot===1&&room.isAI?60:16;
   }
 
-  player.attackTimer=12;
-  player.animation=isSpecial?"special":"attack";
+  p.attackTimer=12;
+  p.animation=isSpecial?"special":"attack";
 
-  const damage=isSpecial?Math.round(weapon.damage*1.6):weapon.damage;
+  const damage=isSpecial?Math.round(w.damage*1.6):w.damage;
 
-  if(weapon.speed>0){
-    const speed=weapon.speed*(isSpecial?1.35:1);
+  if(w.speed>0){
     room.projectiles.push({
-      x:player.x+player.dir*25,
-      y:player.y-45,
-      vx:player.dir*speed,
+      x:p.x+p.dir*25,
+      y:p.y-45,
+      vx:p.dir*w.speed*(isSpecial?1.35:1),
       damage,
       owner:slot,
       life:90,
       size:isSpecial?12:7
     });
-  }else{
-    const distance=Math.abs(opponent.x-player.x);
-    if(distance<=weapon.range && opponent.hp>0){
-      opponent.hp=Math.max(0,opponent.hp-damage);
-      opponent.hitFlash=8;
-    }
+  }else if(Math.abs(target.x-p.x)<=w.range){
+    target.hp=Math.max(0,target.hp-damage);
+    target.hitFlash=8;
   }
 }
-
 
 function updateAI(room){
   const bot=room.players[1];
   const human=room.players[0];
-
   if(!bot||!human||human.hp<=0||bot.hp<=0)return;
 
   room.aiTick++;
 
-  const distance=human.x-bot.x;
-  const abs=Math.abs(distance);
-  const weapon=weapons[bot.weapon]||weapons[0];
+  const levels={
+    easy:{speed:1.5,delay:105,jump:0},
+    normal:{speed:2.5,delay:60,jump:150},
+    hard:{speed:3.5,delay:38,jump:75}
+  };
 
-  bot.dir=distance>=0?1:-1;
-
-  // Distância ideal baseada no alcance da arma
-  let idealDistance=weapon.speed>0?260:35;
-
-  // Aproximação
-  if(abs>idealDistance+12){
-    bot.vx=bot.dir*2.5;
-  }
-  // Recuo quando estiver perto demais com arma de longo alcance
-  else if(weapon.speed>0 && abs<150){
-    bot.vx=-bot.dir*1.5;
-  }
-  else{
-    bot.vx=0;
-  }
-
-  // Pular ocasionalmente
-  if(abs>100 && bot.grounded && room.aiTick%150===0){
-    bot.vy=-10;
-    bot.grounded=false;
-  }
-
-  // Atacar quando estiver no alcance
-  if(weapon.speed>0){
-    if(abs<weapon.range && bot.attackCooldown<=0){
-      fire(room,1,false);
-    }
-  }else{
-    if(abs<=weapon.range-10 && bot.attackCooldown<=0){
-      fire(room,1,false);
-    }
-  }
-
-  // Especial
-  if(abs<weapon.range+50 &&
-     bot.specialCooldown<=0 &&
-     room.aiTick%300===0){
-    fire(room,1,true);
-  }
-}
-
-  const bot=room.players[1];
-  const human=room.players[0];
-
-  if(!bot||!human||human.hp<=0||bot.hp<=0)return;
-
-  room.aiTick++;
-
+  const cfg=levels[room.difficulty]||levels.normal;
+  const w=weapons[bot.weapon]||weapons[0];
   const distance=human.x-bot.x;
   const abs=Math.abs(distance);
 
   bot.dir=distance>=0?1:-1;
 
-  if(abs>95){
-    bot.vx=bot.dir*2.1;
+  // A IA tenta chegar perto quando usa armas corpo a corpo.
+  const ideal=w.speed>0?220:30;
+
+  if(abs>ideal+8){
+    bot.vx=bot.dir*cfg.speed;
+  }else if(w.speed>0&&abs<150){
+    bot.vx=-bot.dir*1.3;
   }else{
     bot.vx=0;
   }
 
-  if(abs>180 && bot.grounded && room.aiTick%130===0){
+  if(cfg.jump>0&&bot.grounded&&abs>100&&room.aiTick%cfg.jump===0){
     bot.vy=-10;
     bot.grounded=false;
   }
 
-  if(abs<130 && bot.attackCooldown<=0){
+  const inRange=w.speed>0?abs<w.range:abs<=w.range;
+
+  if(inRange&&bot.attackCooldown<=0){
     fire(room,1,false);
+    bot.attackCooldown=cfg.delay;
   }
 
-  if(abs<220 && bot.specialCooldown<=0 && room.aiTick%300===0){
+  if(abs<w.range+60&&bot.specialCooldown<=0&&room.aiTick%300===0){
     fire(room,1,true);
   }
 }
@@ -308,14 +243,12 @@ function updateRoom(room){
     const p=room.players[i];
     const input=room.inputs[i];
 
-    if(!p)continue;
-
-    if(!room.isAI || i===0){
+    if(!room.isAI||i===0){
       p.vx=0;
       if(input.left)p.vx=-3.4;
       if(input.right)p.vx=3.4;
 
-      if(input.jump && p.grounded){
+      if(input.jump&&p.grounded){
         p.vy=-11;
         p.grounded=false;
       }
@@ -323,7 +256,6 @@ function updateRoom(room){
 
     p.x+=p.vx;
     p.y+=p.vy;
-
     p.vy+=0.55;
 
     if(p.y>=300){
@@ -334,12 +266,8 @@ function updateRoom(room){
 
     p.x=Math.max(25,Math.min(825,p.x));
 
-    if(p.vx!==0 && p.attackTimer<=0){
-      p.animation="run";
-      p.dir=p.vx>0?1:-1;
-    }else if(p.attackTimer<=0){
-      p.animation=p.grounded?"idle":"jump";
-    }
+    if(p.vx!==0&&p.attackTimer<=0)p.animation="run";
+    else if(p.attackTimer<=0)p.animation=p.grounded?"idle":"jump";
 
     if(p.attackCooldown>0)p.attackCooldown--;
     if(p.specialCooldown>0)p.specialCooldown--;
@@ -354,7 +282,7 @@ function updateRoom(room){
     s.x+=s.vx;
     s.life--;
 
-    if(target && Math.abs(s.x-target.x)<23 && Math.abs(s.y-(target.y-45))<35){
+    if(target&&Math.abs(s.x-target.x)<23&&Math.abs(s.y-(target.y-45))<35){
       target.hp=Math.max(0,target.hp-s.damage);
       target.hitFlash=8;
       room.projectiles.splice(i,1);
@@ -366,9 +294,8 @@ function updateRoom(room){
     }
   }
 
-  if(room.players[0].hp<=0 || room.players[1].hp<=0){
+  if(room.players[0].hp<=0||room.players[1].hp<=0){
     room.running=false;
-
     const winner=room.players[0].hp>0?0:1;
     broadcast(room,{type:"game-over",winner});
   }
@@ -386,30 +313,25 @@ wss.on("connection",client=>{
 
   client.on("message",raw=>{
     let msg;
-    try{
-      msg=JSON.parse(raw.toString());
-    }catch(e){
-      return;
-    }
+    try{msg=JSON.parse(raw.toString());}
+    catch(e){return;}
 
     if(msg.type==="create"){
       if(client.room)leave(client);
-      const room=createRoom(client,false);
+      const room=createRoom(client,false,"normal");
       send(client,{type:"joined",code:room.code,slot:0});
       return;
     }
 
     if(msg.type==="create-ai"){
       if(client.room)leave(client);
-      const room=createRoom(client,true);
-      room.players[1].weapon=0;
+      const room=createRoom(client,true,msg.difficulty);
       send(client,{type:"joined",code:room.code,slot:0,ai:true});
       return;
     }
 
     if(msg.type==="join"){
-      const code=String(msg.code||"").toUpperCase();
-      const room=rooms.get(code);
+      const room=rooms.get(String(msg.code||"").toUpperCase());
 
       if(!room||room.isAI||room.clients.length>=2||room.running){
         send(client,{type:"error",message:"Sala inválida ou cheia."});
@@ -419,10 +341,10 @@ wss.on("connection",client=>{
       if(client.room)leave(client);
 
       room.clients.push(client);
-      client.room=code;
+      client.room=room.code;
       client.slot=1;
 
-      send(client,{type:"joined",code,slot:1});
+      send(client,{type:"joined",code:room.code,slot:1});
       broadcast(room,{type:"opponent-joined"});
       return;
     }
@@ -446,35 +368,28 @@ wss.on("connection",client=>{
       }
 
       room.players[slot].weapon=weapon;
+      room.ready[slot]=true;
 
       if(room.isAI){
         const aiWeapon=Number(msg.aiWeapon);
         room.players[1].weapon=
           Number.isInteger(aiWeapon)&&weapons[aiWeapon]?aiWeapon:0;
         startRoom(room);
+      }else if(room.clients.length===2&&room.ready.every(Boolean)){
+        startRoom(room);
       }else{
-        if(room.clients.length<2){
-          send(client,{type:"waiting"});
-          return;
-        }
-
-        if(room.players.every(p=>Number.isInteger(p.weapon))){
-          startRoom(room);
-        }else{
-          send(client,{type:"waiting"});
-        }
+        send(client,{type:"waiting"});
       }
       return;
     }
 
     if(msg.type==="input"){
       if(!room.running)return;
-      const keys=msg.keys||{};
-
+      const k=msg.keys||{};
       room.inputs[slot]={
-        left:!!keys.left,
-        right:!!keys.right,
-        jump:!!keys.jump
+        left:!!k.left,
+        right:!!k.right,
+        jump:!!k.jump
       };
       return;
     }
@@ -496,9 +411,7 @@ wss.on("connection",client=>{
 });
 
 setInterval(()=>{
-  for(const room of rooms.values()){
-    updateRoom(room);
-  }
+  for(const room of rooms.values())updateRoom(room);
 },33);
 
 server.listen(PORT,"0.0.0.0",()=>{
